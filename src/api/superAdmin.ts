@@ -10,6 +10,8 @@ import type {
   SuperAdminSubscriptionItemDto,
   SuperAdminSubscriptionStatsDto,
   ExtendSubscriptionRequest,
+  SuperAdminPaymentItemDto,
+  SuperAdminPaymentStatsDto,
 } from '../types/api';
 
 export const superAdminApi = {
@@ -106,6 +108,43 @@ export const superAdminApi = {
     const response = await apiClient.post<ApiResponse<SuperAdminSubscriptionItemDto>>(
       `/api/v1/super-admin/subscriptions/${id}/cancel-to-free`,
       { reason }
+    );
+    return response.data;
+  },
+
+  getPayments: async (params?: {
+    keyword?: string;
+    status?: string;
+    provider?: string;
+    fromDate?: string;
+    toDate?: string;
+    page?: number;
+    size?: number;
+  }): Promise<ApiResponse<PageResponse<SuperAdminPaymentItemDto>>> => {
+    const response = await apiClient.get<ApiResponse<PageResponse<SuperAdminPaymentItemDto>>>(
+      '/api/v1/super-admin/payments',
+      { params }
+    );
+    return response.data;
+  },
+
+  getPaymentStats: async (): Promise<ApiResponse<SuperAdminPaymentStatsDto>> => {
+    const response = await apiClient.get<ApiResponse<SuperAdminPaymentStatsDto>>(
+      '/api/v1/super-admin/payments/stats'
+    );
+    return response.data;
+  },
+
+  confirmPayment: async (id: number): Promise<ApiResponse<SuperAdminPaymentItemDto>> => {
+    const response = await apiClient.post<ApiResponse<SuperAdminPaymentItemDto>>(
+      `/api/v1/super-admin/payments/${id}/confirm`
+    );
+    return response.data;
+  },
+
+  cancelPayment: async (id: number): Promise<ApiResponse<SuperAdminPaymentItemDto>> => {
+    const response = await apiClient.post<ApiResponse<SuperAdminPaymentItemDto>>(
+      `/api/v1/super-admin/payments/${id}/cancel`
     );
     return response.data;
   },

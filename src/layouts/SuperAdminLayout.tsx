@@ -9,6 +9,7 @@ import {
   DashboardOutlined,
   ShopOutlined,
   FieldTimeOutlined,
+  CreditCardOutlined,
 } from '@ant-design/icons';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
@@ -50,6 +51,8 @@ export const SuperAdminLayout: React.FC = () => {
     ? 'companies'
     : location.pathname.includes('/super-admin/subscriptions')
     ? 'subscriptions'
+    : location.pathname.includes('/super-admin/payments')
+    ? 'payments'
     : location.pathname.includes('/super-admin/plans')
     ? 'plans'
     : 'dashboard';
@@ -143,6 +146,12 @@ export const SuperAdminLayout: React.FC = () => {
                 icon: <FieldTimeOutlined />,
                 label: 'Quản Lý Thuê Bao (Subscriptions)',
                 onClick: () => navigate('/super-admin/subscriptions'),
+              },
+              {
+                key: 'payments',
+                icon: <CreditCardOutlined />,
+                label: 'Quản Lý Giao Dịch (Payments)',
+                onClick: () => navigate('/super-admin/payments'),
               },
               {
                 key: 'plans',

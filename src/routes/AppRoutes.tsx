@@ -14,6 +14,7 @@ import { PlanList, isSuperAdminUser } from '../pages/Admin/Plans/PlanList';
 import { SuperAdminDashboardPage } from '../pages/SuperAdmin/SuperAdminDashboardPage';
 import { SuperAdminCompanyListPage } from '../pages/SuperAdmin/SuperAdminCompanyListPage';
 import { SuperAdminSubscriptionListPage } from '../pages/SuperAdmin/SuperAdminSubscriptionListPage';
+import { SuperAdminPaymentListPage } from '../pages/SuperAdmin/SuperAdminPaymentListPage';
 import { CompanyPlanCatalogPage } from '../pages/Admin/Plans/CompanyPlanCatalogPage';
 import { ChatWorkspacePage } from '../pages/Chat/ChatWorkspacePage';
 import { Spin, Result, Button, Card, Space, Select } from 'antd';
@@ -59,6 +60,7 @@ export const AppRoutes: React.FC = () => {
           <Route path="dashboard" element={<SuperAdminDashboardPage />} />
           <Route path="companies" element={<SuperAdminCompanyListPage />} />
           <Route path="subscriptions" element={<SuperAdminSubscriptionListPage />} />
+          <Route path="payments" element={<SuperAdminPaymentListPage />} />
           <Route path="plans" element={<PlanList />} />
         </Route>
         <Route path="*" element={<Navigate to="/super-admin/dashboard" replace />} />

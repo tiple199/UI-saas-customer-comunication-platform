@@ -692,6 +692,34 @@ export interface ExtendSubscriptionRequest {
   note?: string;
 }
 
+export interface SuperAdminPaymentItemDto {
+  id: number;
+  transactionRef: string;
+  amount: number;
+  currency: string;
+  provider: string;
+  status: string;
+  createdAt: string;
+  paidAt?: string;
+  subscriptionId?: number;
+  companyId?: number;
+  companyName?: string;
+  ownerName?: string;
+  ownerEmail?: string;
+  planId?: number;
+  planName?: string;
+  orderType?: 'RENEW' | 'UPGRADE' | 'OTHER';
+}
+
+export interface SuperAdminPaymentStatsDto {
+  totalPayments: number;
+  successCount: number;
+  pendingCount: number;
+  failedOrCancelledCount: number;
+  totalRevenue: number;
+  revenueThisMonth: number;
+}
+
 
 
 
