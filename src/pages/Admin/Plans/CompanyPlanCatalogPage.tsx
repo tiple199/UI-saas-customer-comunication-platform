@@ -114,26 +114,25 @@ export const CompanyPlanCatalogPage: React.FC = () => {
     fetchPlansAndSubscription();
   }, [currentCompany?.id]);
 
-  // Xử lý Return URL Redirect từ Cổng thanh toán (PayOS, VNPay, Mock Sandbox)
+  // Xử lý Return URL Redirect từ Cổng thanh toán (SePay, Mock Sandbox)
   useEffect(() => {
     const statusParam = searchParams.get('status');
     const orderCodeParam =
       searchParams.get('orderCode') ||
-      searchParams.get('vnp_TxnRef') ||
       searchParams.get('mock_paid');
     const cancelParam = searchParams.get('cancel');
     const codeParam = searchParams.get('code');
-    const vnpResponseCode = searchParams.get('vnp_ResponseCode');
 
     if (!orderCodeParam) return;
 
     const isSuccessRedirect =
       statusParam === 'PAID' ||
       (codeParam === '00' && cancelParam !== 'true') ||
-      vnpResponseCode === '00' ||
       searchParams.has('mock_paid');
 
-    const isCancelRedirect = cancelParam === 'true' || statusParam === 'CANCELLED';
+    const isCancelRedirect =
+      cancelParam === 'true' ||
+      statusParam === 'CANCELLED';
 
     const clearUrlParams = () => {
       const nextParams = new URLSearchParams(searchParams);
@@ -142,8 +141,6 @@ export const CompanyPlanCatalogPage: React.FC = () => {
       nextParams.delete('cancel');
       nextParams.delete('code');
       nextParams.delete('id');
-      nextParams.delete('vnp_ResponseCode');
-      nextParams.delete('vnp_TxnRef');
       nextParams.delete('mock_paid');
       setSearchParams(nextParams, { replace: true });
     };
@@ -1052,15 +1049,15 @@ export const CompanyPlanCatalogPage: React.FC = () => {
                     </span>
                   </Space>
                 </Radio>
-                <Radio value="PAYOS" style={{ padding: '10px 14px', border: '1px solid #e2e8f0', borderRadius: 10, width: '100%' }}>
+                <Radio value="SEPAY" style={{ padding: '10px 14px', border: '1px solid #e2e8f0', borderRadius: 10, width: '100%' }}>
                   <Space direction="vertical" size={2}>
                     <Space>
                       <QrcodeOutlined style={{ color: '#2563eb', fontSize: 16 }} />
-                      <span style={{ fontWeight: 700, fontSize: 14, color: '#1e40af' }}>Cổng thanh toán PayOS (Thanh toán thật)</span>
+                      <span style={{ fontWeight: 700, fontSize: 14, color: '#1e40af' }}>Cổng thanh toán SePay (VietQR Tự Động)</span>
                       <Tag color="blue">VietQR 24/7 & Auto Webhook</Tag>
                     </Space>
                     <span style={{ color: '#64748b', fontSize: 12, paddingLeft: 22 }}>
-                      Quét mã VietQR động từ app ngân hàng thật. Hệ thống đối soát Webhook và tự động kích hoạt ngay khi nhận tiền.
+                      Quét mã QR chuyển khoản ngân hàng qua SePay. Tự động đối soát Webhook hoặc xác nhận thử nghiệm ngay trên trang.
                     </span>
                   </Space>
                 </Radio>
@@ -1333,15 +1330,15 @@ export const CompanyPlanCatalogPage: React.FC = () => {
                     </span>
                   </Space>
                 </Radio>
-                <Radio value="PAYOS" style={{ padding: '10px 14px', border: '1px solid #e2e8f0', borderRadius: 10, width: '100%' }}>
+                <Radio value="SEPAY" style={{ padding: '10px 14px', border: '1px solid #e2e8f0', borderRadius: 10, width: '100%' }}>
                   <Space direction="vertical" size={2}>
                     <Space>
                       <QrcodeOutlined style={{ color: '#2563eb', fontSize: 16 }} />
-                      <span style={{ fontWeight: 700, fontSize: 14, color: '#1e40af' }}>Cổng thanh toán PayOS (Thanh toán thật)</span>
+                      <span style={{ fontWeight: 700, fontSize: 14, color: '#1e40af' }}>Cổng thanh toán SePay (VietQR Tự Động)</span>
                       <Tag color="blue">VietQR 24/7 & Auto Webhook</Tag>
                     </Space>
                     <span style={{ color: '#64748b', fontSize: 12, paddingLeft: 22 }}>
-                      Quét mã VietQR động từ app ngân hàng thật. Hệ thống đối soát Webhook và tự động gia hạn ngay khi nhận tiền.
+                      Quét mã QR chuyển khoản gia hạn qua SePay. Tự động đối soát Webhook hoặc xác nhận thử nghiệm ngay trên trang.
                     </span>
                   </Space>
                 </Radio>
@@ -1591,49 +1588,38 @@ export const CompanyPlanCatalogPage: React.FC = () => {
                     </Card>
 
                     <div style={{ marginTop: 16, display: 'flex', flexDirection: 'column', gap: 8 }}>
-                      {activePaymentOrder.checkoutUrl && (
-                        <Button
-                          icon={<CreditCardOutlined />}
-                          onClick={() => {
-                            if (
-                              activePaymentOrder.checkoutUrl?.includes('payos.vn') ||
-                              activePaymentOrder.checkoutUrl?.includes('vnpayment.vn')
-                            ) {
-                              window.open(activePaymentOrder.checkoutUrl, '_blank');
-                            } else {
-                              // Giả lập redirect thành công ngay trên origin & port hiện tại của trình duyệt
-                              window.location.href = `${window.location.origin}/admin/plans?status=PAID&orderCode=${activePaymentOrder.transactionRef}`;
-                            }
-                          }}
-                          style={{
-                            height: 38,
-                            borderRadius: 8,
-                            fontWeight: 600,
-                            color: '#1677ff',
-                            borderColor: '#1677ff',
-                          }}
-                        >
-                          {activePaymentOrder.checkoutUrl?.includes('payos.vn')
-                            ? 'Mở Trang Thanh Toán Cổng PayOS'
-                            : 'Mở Trang Thanh Toán Thử Nghiệm (Giả Lập Redirect)'}
-                        </Button>
-                      )}
-
                       <Button
                         type="primary"
-                        icon={<CheckOutlined />}
-                        loading={confirmingPayment}
-                        onClick={handleConfirmPaymentManual}
+                        icon={<CreditCardOutlined />}
+                        onClick={() => {
+                          window.open('https://my.sepay.vn/testmode/transaction/simulate', '_blank', 'noopener,noreferrer');
+                        }}
                         style={{
                           height: 40,
                           borderRadius: 8,
                           fontWeight: 600,
-                          background: '#16a34a',
-                          borderColor: '#16a34a',
                         }}
                       >
-                        Tôi đã chuyển khoản thành công (Kích hoạt ngay)
+                        Mở Trang Thanh Toán Thử Nghiệm SePay
                       </Button>
+
+                      {activePaymentOrder.provider !== 'SEPAY' && (
+                        <Button
+                          type="primary"
+                          icon={<CheckOutlined />}
+                          loading={confirmingPayment}
+                          onClick={handleConfirmPaymentManual}
+                          style={{
+                            height: 40,
+                            borderRadius: 8,
+                            fontWeight: 600,
+                            background: '#16a34a',
+                            borderColor: '#16a34a',
+                          }}
+                        >
+                          Tôi đã chuyển khoản thành công (Kích hoạt ngay)
+                        </Button>
+                      )}
 
                       <Button
                         danger

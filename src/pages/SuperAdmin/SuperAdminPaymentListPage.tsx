@@ -161,12 +161,10 @@ export const SuperAdminPaymentListPage: React.FC = () => {
 
   const renderProviderTag = (provider?: string) => {
     switch (provider) {
-      case 'PAYOS':
-        return <Tag color="blue" style={{ fontWeight: 600, margin: 0 }}>PAYOS</Tag>;
       case 'VIETQR':
         return <Tag color="cyan" style={{ fontWeight: 600, margin: 0 }}>VIETQR</Tag>;
-      case 'VNPAY':
-        return <Tag color="geekblue" style={{ fontWeight: 600, margin: 0 }}>VNPAY</Tag>;
+      case 'SEPAY':
+        return <Tag color="blue" style={{ fontWeight: 600, margin: 0 }}>SEPAY</Tag>;
       case 'SIMULATED':
         return <Tag color="purple" style={{ fontWeight: 600, margin: 0 }}>SIMULATED</Tag>;
       default:
@@ -381,7 +379,7 @@ export const SuperAdminPaymentListPage: React.FC = () => {
             </Tag>
           </Space>
           <Paragraph type="secondary" style={{ margin: '4px 0 0 0', fontSize: 13 }}>
-            Theo dõi toàn bộ lịch sử thanh toán gói dịch vụ, đối soát cổng PayOS / VietQR và duyệt đơn chuyển khoản thủ công
+            Theo dõi toàn bộ lịch sử thanh toán gói dịch vụ, đối soát cổng SePay / VietQR và duyệt đơn chuyển khoản thủ công
           </Paragraph>
         </div>
 
@@ -503,10 +501,9 @@ export const SuperAdminPaymentListPage: React.FC = () => {
               }}
             >
               <Option value="ALL">Tất cả cổng thanh toán</Option>
-              <Option value="PAYOS">PayOS</Option>
               <Option value="VIETQR">VietQR</Option>
               <Option value="SIMULATED">Giả lập (Simulated)</Option>
-              <Option value="VNPAY">VNPay</Option>
+              <Option value="SEPAY">SePay (VietQR Auto)</Option>
             </Select>
           </Col>
 
