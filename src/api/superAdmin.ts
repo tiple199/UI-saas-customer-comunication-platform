@@ -101,6 +101,17 @@ export const superAdminApi = {
     return response.data;
   },
 
+  activateOrUpgradeSubscription: async (
+    id: number,
+    payload: SuperAdminAssignPlanRequest
+  ): Promise<ApiResponse<SuperAdminSubscriptionItemDto>> => {
+    const response = await apiClient.post<ApiResponse<SuperAdminSubscriptionItemDto>>(
+      `/api/v1/super-admin/subscriptions/${id}/activate-upgrade`,
+      payload
+    );
+    return response.data;
+  },
+
   cancelSubscriptionToFree: async (
     id: number,
     reason?: string

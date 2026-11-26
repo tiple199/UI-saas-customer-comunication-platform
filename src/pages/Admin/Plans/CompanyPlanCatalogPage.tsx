@@ -68,8 +68,9 @@ export const CompanyPlanCatalogPage: React.FC = () => {
   // Downgrade Modal State
   const [downgradeModalOpen, setDowngradeModalOpen] = useState<boolean>(false);
   const [selectedDowngradePlan, setSelectedDowngradePlan] = useState<Plan | null>(null);
+  const [downgradeDurationMonths, setDowngradeDurationMonths] = useState<number>(1);
+  const [downgradePaymentProvider, setDowngradePaymentProvider] = useState<string>('SIMULATED');
   const [downgrading, setDowngrading] = useState<boolean>(false);
-  const [cancelingDowngrade, setCancelingDowngrade] = useState<boolean>(false);
 
   // Renew Modal State
   const [isRenewModalOpen, setIsRenewModalOpen] = useState<boolean>(false);
@@ -319,6 +320,8 @@ export const CompanyPlanCatalogPage: React.FC = () => {
 
   const handleSelectDowngrade = (plan: Plan) => {
     setSelectedDowngradePlan(plan);
+    setDowngradeDurationMonths(1);
+    setDowngradePaymentProvider('SIMULATED');
     setDowngradeModalOpen(true);
   };
 
@@ -326,42 +329,50 @@ export const CompanyPlanCatalogPage: React.FC = () => {
     if (!selectedDowngradePlan || !currentCompany) return;
     setDowngrading(true);
     try {
-      const res = await planApi.downgradeSubscription(
-        { targetPlanId: selectedDowngradePlan.id },
-        currentCompany.id
-      );
-      if (isSuccess(res)) {
-        message.success(
-          res.message ||
-            `Đã ghi nhận yêu cầu chuyển sang gói ${selectedDowngradePlan.name}. Gói mới sẽ có hiệu lực vào cuối chu kỳ hiện tại!`
+      const isPaidDowngrade = Number(selectedDowngradePlan.price) > 0;
+      if (isPaidDowngrade) {
+        const res = await paymentApi.createPaymentOrder(
+          {
+            orderType: 'DOWNGRADE',
+            targetPlanId: selectedDowngradePlan.id,
+            durationMonths: downgradeDurationMonths,
+            paymentProvider: downgradePaymentProvider,
+          },
+          currentCompany.id
         );
-        setDowngradeModalOpen(false);
-        fetchPlansAndSubscription();
+        if (isSuccess(res) && res.data) {
+          setDowngradeModalOpen(false);
+          setActivePaymentOrder(res.data);
+          setIsPaymentModalOpen(true);
+          if (res.data.status === 'SUCCESS') {
+            message.success(
+              `Thanh toán thành công! Đã giữ trạng thái chuyển sang gói ${selectedDowngradePlan.name} vào cuối chu kỳ hiện tại.`
+            );
+            fetchPlansAndSubscription();
+          }
+        } else {
+          message.error(res.message || 'Khởi tạo đơn thanh toán chuyển gói thất bại');
+        }
       } else {
-        message.error(res.message || 'Yêu cầu chuyển gói thất bại');
+        const res = await planApi.downgradeSubscription(
+          { targetPlanId: selectedDowngradePlan.id },
+          currentCompany.id
+        );
+        if (isSuccess(res)) {
+          message.success(
+            res.message ||
+              `Đã ghi nhận yêu cầu chuyển sang gói ${selectedDowngradePlan.name}. Gói mới sẽ có hiệu lực vào cuối chu kỳ hiện tại!`
+          );
+          setDowngradeModalOpen(false);
+          fetchPlansAndSubscription();
+        } else {
+          message.error(res.message || 'Yêu cầu chuyển gói thất bại');
+        }
       }
     } catch (err: any) {
       message.error(err.response?.data?.message || 'Lỗi khi yêu cầu chuyển gói');
     } finally {
       setDowngrading(false);
-    }
-  };
-
-  const handleCancelPendingDowngrade = async () => {
-    if (!currentCompany) return;
-    setCancelingDowngrade(true);
-    try {
-      const res = await planApi.cancelPendingDowngrade(currentCompany.id);
-      if (isSuccess(res)) {
-        message.success('Đã hủy yêu cầu chuyển gói thành công. Công ty tiếp tục duy trì gói hiện tại!');
-        fetchPlansAndSubscription();
-      } else {
-        message.error(res.message || 'Hủy yêu cầu chuyển gói thất bại');
-      }
-    } catch (err: any) {
-      message.error(err.response?.data?.message || 'Lỗi khi hủy yêu cầu chuyển gói');
-    } finally {
-      setCancelingDowngrade(false);
     }
   };
 
@@ -469,14 +480,14 @@ export const CompanyPlanCatalogPage: React.FC = () => {
 
   return (
     <div style={{ maxWidth: 1200, margin: '0 auto' }}>
-      {/* Banner giới thiệu */}
-      <div style={{ textAlign: 'center', marginBottom: 28 }}>
-        <Title level={2} style={{ marginBottom: 8, fontWeight: 700 }}>
+      {/* Banner giới thiệu gọn gàng */}
+      <div style={{ textAlign: 'center', marginBottom: 14 }}>
+        <Title level={3} style={{ margin: '0 0 4px', fontWeight: 700, fontSize: 22 }}>
           Gói Dịch Vụ Dành Cho Doanh Nghiệp
         </Title>
-        <Paragraph type="secondary" style={{ fontSize: 15, maxWidth: 650, margin: '0 auto' }}>
+        <Text type="secondary" style={{ fontSize: 13 }}>
           Mở rộng quy mô công ty với hạn mức tài nguyên, kênh giao tiếp Livechat và trợ lý AI RAG chuyên nghiệp.
-        </Paragraph>
+        </Text>
       </div>
 
       {/* Banner thông báo nếu đang có yêu cầu chuyển sang gói thấp hơn chờ hiệu lực */}
@@ -485,11 +496,11 @@ export const CompanyPlanCatalogPage: React.FC = () => {
           type="warning"
           showIcon
           style={{
-            marginBottom: 24,
-            borderRadius: 12,
+            marginBottom: 12,
+            borderRadius: 10,
             background: '#fffbeb',
             borderColor: '#fde68a',
-            padding: '16px 20px',
+            padding: '10px 16px',
           }}
           message={
             <div
@@ -502,24 +513,19 @@ export const CompanyPlanCatalogPage: React.FC = () => {
               }}
             >
               <div>
-                <Text strong style={{ fontSize: 14, color: '#92400e' }}>
-                  Yêu cầu chuyển gói đang chờ xử lý:
+                <Text strong style={{ fontSize: 13, color: '#92400e' }}>
+                  Lịch chuyển gói đã được xác nhận:
                 </Text>{' '}
                 <Text style={{ fontSize: 13, color: '#b45309' }}>
-                  Công ty đã đăng ký chuyển sang gói <strong>{subscription.pendingPlan?.name || 'gói thấp hơn'}</strong>.
-                  Gói mới sẽ chính thức có hiệu lực vào cuối chu kỳ hiện tại (ngày{' '}
+                  Công ty đã đăng ký chuyển sang gói{' '}
+                  <strong>
+                    {subscription.pendingPlan?.name || 'gói thấp hơn'}
+                    {subscription.pendingDurationMonths ? ` (Chu kỳ ${subscription.pendingDurationMonths} tháng)` : ''}
+                  </strong>
+                  . Gói mới sẽ chính thức có hiệu lực vào cuối chu kỳ hiện tại (ngày{' '}
                   <strong>{subscription.endAt ? new Date(subscription.endAt).toLocaleDateString('vi-VN') : ''}</strong>).
                 </Text>
               </div>
-              <Button
-                danger
-                size="middle"
-                loading={cancelingDowngrade}
-                onClick={handleCancelPendingDowngrade}
-                style={{ borderRadius: 8, fontWeight: 600 }}
-              >
-                Hủy yêu cầu chuyển gói
-              </Button>
             </div>
           }
         />
@@ -530,35 +536,35 @@ export const CompanyPlanCatalogPage: React.FC = () => {
         <Alert
           type="info"
           showIcon
-          icon={<SafetyCertificateOutlined style={{ color: '#1677ff', fontSize: 20 }} />}
+          icon={<SafetyCertificateOutlined style={{ color: '#1677ff', fontSize: 18 }} />}
           style={{
-            marginBottom: 32,
-            borderRadius: 12,
+            marginBottom: 16,
+            borderRadius: 10,
             background: '#eff6ff',
             borderColor: '#bfdbfe',
-            padding: '16px 20px',
+            padding: '10px 16px',
           }}
           message={
             <div>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
-                <Space size={8}>
-                  <Text strong style={{ fontSize: 14 }}>Gói cước hiện tại của công ty:</Text>
-                  <Tag color="blue" style={{ fontWeight: 700, fontSize: 13, padding: '2px 8px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+                <Space size={6}>
+                  <Text strong style={{ fontSize: 13 }}>Gói hiện tại:</Text>
+                  <Tag color="blue" style={{ fontWeight: 700, fontSize: 12, padding: '1px 8px', margin: 0 }}>
                     {subscription.plan.name}
                   </Tag>
-                  <Tag color="green">Đang hoạt động</Tag>
+                  <Tag color="green" style={{ fontSize: 12, margin: 0 }}>Đang hoạt động</Tag>
                 </Space>
 
                 {subscription.endAt && Number(subscription.plan.price) > 0 && (
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                    <Space size={6}>
-                      <CalendarOutlined style={{ color: (() => {
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <Space size={4}>
+                      <CalendarOutlined style={{ fontSize: 13, color: (() => {
                         const dLeft = Math.ceil((new Date(subscription.endAt).getTime() - Date.now()) / (1000 * 60 * 60 * 24));
                         return dLeft <= 7 ? '#dc2626' : '#0284c7';
                       })() }} />
-                      <Text style={{ fontSize: 13, color: '#0369a1' }}>
-                        Hạn dùng đến ngày:{' '}
-                        <Text strong style={{ color: '#0369a1' }}>
+                      <Text style={{ fontSize: 12, color: '#0369a1' }}>
+                        Hạn dùng:{' '}
+                        <Text strong style={{ color: '#0369a1', fontSize: 12 }}>
                           {new Date(subscription.endAt).toLocaleDateString('vi-VN')}
                         </Text>
                       </Text>
@@ -566,7 +572,7 @@ export const CompanyPlanCatalogPage: React.FC = () => {
                         const dLeft = Math.ceil((new Date(subscription.endAt).getTime() - Date.now()) / (1000 * 60 * 60 * 24));
                         if (dLeft <= 7) {
                           return (
-                            <Tag color="red" style={{ fontWeight: 600, marginLeft: 4 }}>
+                            <Tag color="red" style={{ fontWeight: 600, marginLeft: 2, fontSize: 11 }}>
                               {dLeft <= 0 ? 'Hết hạn hôm nay' : `Còn ${dLeft} ngày`}
                             </Tag>
                           );
@@ -582,8 +588,9 @@ export const CompanyPlanCatalogPage: React.FC = () => {
                       style={{
                         borderRadius: 6,
                         fontWeight: 600,
-                        height: 32,
-                        padding: '0 12px',
+                        height: 28,
+                        fontSize: 12,
+                        padding: '0 10px',
                       }}
                     >
                       Lịch sử hóa đơn
@@ -599,8 +606,9 @@ export const CompanyPlanCatalogPage: React.FC = () => {
                         fontWeight: 600,
                         background: '#16a34a',
                         borderColor: '#16a34a',
-                        height: 32,
-                        padding: '0 12px',
+                        height: 28,
+                        fontSize: 12,
+                        padding: '0 10px',
                       }}
                     >
                       Gia hạn gói này
@@ -609,40 +617,38 @@ export const CompanyPlanCatalogPage: React.FC = () => {
                 )}
               </div>
 
-              <div style={{ marginTop: 8 }}>
-                <div style={{ marginBottom: 6 }}>
-                  <Text strong style={{ fontSize: 13, color: '#1e3a8a' }}>
-                    Tình trạng sử dụng thực tế (Usage & Quota Enforced):
-                  </Text>
-                </div>
+              <div style={{ marginTop: 8, display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+                <Text strong style={{ fontSize: 12, color: '#1e3a8a' }}>
+                  Sử dụng thực tế:
+                </Text>
                 {subscription.usage ? (
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'center' }}>
-                    <Tag color={subscription.usage.activeUsers >= (subscription.usage.maxUsers || 9999) ? 'red' : 'blue'} style={{ padding: '4px 10px', fontSize: 12 }}>
-                      <TeamOutlined style={{ marginRight: 5 }} />
-                      Thành viên: <Text strong>{subscription.usage.activeUsers}</Text> / {subscription.usage.maxUsers || '∞'}
+                  <>
+                    <Tag color={subscription.usage.activeUsers >= (subscription.usage.maxUsers || 9999) ? 'red' : 'blue'} style={{ padding: '2px 8px', fontSize: 12, margin: 0 }}>
+                      <TeamOutlined style={{ marginRight: 4 }} />
+                      Thành viên: <Text strong style={{ fontSize: 12 }}>{subscription.usage.activeUsers}</Text> / {subscription.usage.maxUsers || '∞'}
                     </Tag>
-                    <Tag color={subscription.usage.activeChannels >= (subscription.usage.maxChannels || 9999) ? 'red' : 'cyan'} style={{ padding: '4px 10px', fontSize: 12 }}>
-                      <ApiOutlined style={{ marginRight: 5 }} />
-                      Kênh Livechat: <Text strong>{subscription.usage.activeChannels}</Text> / {subscription.usage.maxChannels || '∞'}
+                    <Tag color={subscription.usage.activeChannels >= (subscription.usage.maxChannels || 9999) ? 'red' : 'cyan'} style={{ padding: '2px 8px', fontSize: 12, margin: 0 }}>
+                      <ApiOutlined style={{ marginRight: 4 }} />
+                      Kênh Livechat: <Text strong style={{ fontSize: 12 }}>{subscription.usage.activeChannels}</Text> / {subscription.usage.maxChannels || '∞'}
                     </Tag>
-                    <Tag color={(subscription.usage.usedStorageBytes / (1024 * 1024)) >= (subscription.usage.storageLimitMb || 999999) ? 'red' : 'purple'} style={{ padding: '4px 10px', fontSize: 12 }}>
-                      <DatabaseOutlined style={{ marginRight: 5 }} />
-                      Lưu trữ RAG: <Text strong>{(subscription.usage.usedStorageBytes / (1024 * 1024)).toFixed(1)} MB</Text> / {subscription.usage.storageLimitMb || 0} MB
+                    <Tag color={(subscription.usage.usedStorageBytes / (1024 * 1024)) >= (subscription.usage.storageLimitMb || 999999) ? 'red' : 'purple'} style={{ padding: '2px 8px', fontSize: 12, margin: 0 }}>
+                      <DatabaseOutlined style={{ marginRight: 4 }} />
+                      Lưu trữ RAG: <Text strong style={{ fontSize: 12 }}>{(subscription.usage.usedStorageBytes / (1024 * 1024)).toFixed(1)} MB</Text> / {subscription.usage.storageLimitMb || 0} MB
                     </Tag>
                     {subscription.usage.aiEnabled ? (
-                      <Tag color={subscription.usage.usedAiQuotaThisMonth >= (subscription.usage.aiQuota || 999999) ? 'red' : 'gold'} style={{ padding: '4px 10px', fontSize: 12 }}>
-                        <RobotOutlined style={{ marginRight: 5 }} />
-                        AI Quota tháng này: <Text strong>{subscription.usage.usedAiQuotaThisMonth}</Text> / {new Intl.NumberFormat('vi-VN').format(subscription.usage.aiQuota || 0)} lượt
+                      <Tag color={subscription.usage.usedAiQuotaThisMonth >= (subscription.usage.aiQuota || 999999) ? 'red' : 'gold'} style={{ padding: '2px 8px', fontSize: 12, margin: 0 }}>
+                        <RobotOutlined style={{ marginRight: 4 }} />
+                        AI Quota: <Text strong style={{ fontSize: 12 }}>{subscription.usage.usedAiQuotaThisMonth}</Text> / {new Intl.NumberFormat('vi-VN').format(subscription.usage.aiQuota || 0)} lượt
                       </Tag>
                     ) : (
-                      <Tag color="default" style={{ padding: '4px 10px', fontSize: 12 }}>
-                        <RobotOutlined style={{ marginRight: 5 }} />
-                        AI Auto-Reply: <Text type="secondary">Chưa kích hoạt ở gói này</Text>
+                      <Tag color="default" style={{ padding: '2px 8px', fontSize: 12, margin: 0 }}>
+                        <RobotOutlined style={{ marginRight: 4 }} />
+                        AI Auto-Reply: <Text type="secondary" style={{ fontSize: 12 }}>Chưa kích hoạt</Text>
                       </Tag>
                     )}
-                  </div>
+                  </>
                 ) : (
-                  <Text type="secondary" style={{ fontSize: 13 }}>
+                  <Text type="secondary" style={{ fontSize: 12 }}>
                     Định mức áp dụng: Tối đa <Text strong>{subscription.plan.maxUser}</Text> thành viên •{' '}
                     <Text strong>{subscription.plan.maxChannel}</Text> kênh •{' '}
                     RAG <Text strong>{formatStorage(subscription.plan.storageLimit)}</Text>
@@ -654,11 +660,16 @@ export const CompanyPlanCatalogPage: React.FC = () => {
               </div>
 
               {Number(subscription.plan.price) > 0 && (
-                <div style={{ marginTop: 8, paddingTop: 8, borderTop: '1px dashed #bfdbfe' }}>
-                  <Text type="secondary" style={{ fontSize: 12, fontStyle: 'italic', color: '#64748b' }}>
+                <div style={{ marginTop: 6, paddingTop: 5, borderTop: '1px dashed #bfdbfe' }}>
+                  <Text type="secondary" style={{ fontSize: 11.5, fontStyle: 'italic', color: '#64748b' }}>
                     {subscription.pendingPlan ? (
                       <>
-                        * Ghi chú: Công ty đang có lịch chuyển sang gói <Text strong style={{ color: '#d97706' }}>{subscription.pendingPlan.name}</Text> vào ngày {new Date(subscription.endAt!).toLocaleDateString('vi-VN')}.
+                        * Ghi chú: Công ty đang có lịch chuyển sang gói{' '}
+                        <Text strong style={{ color: '#d97706' }}>
+                          {subscription.pendingPlan.name}
+                          {subscription.pendingDurationMonths ? ` (${subscription.pendingDurationMonths} tháng)` : ''}
+                        </Text>{' '}
+                        vào ngày {new Date(subscription.endAt!).toLocaleDateString('vi-VN')}.
                       </>
                     ) : (
                       '* Lưu ý: Khi hết hạn chu kỳ, nếu không tiếp tục gia hạn hoặc nâng cấp, hệ thống sẽ tự động chuyển gói cước về mức Starter (Miễn phí).'
@@ -672,7 +683,7 @@ export const CompanyPlanCatalogPage: React.FC = () => {
       )}
 
       {/* Danh sách Plans */}
-      <Row gutter={[24, 24]} justify="center">
+      <Row gutter={[16, 16]} justify="center">
         {sortedPlans.map((plan) => {
           const isCurrent = currentPlanId === plan.id;
           const isPending = subscription?.pendingPlanId === plan.id;
@@ -685,87 +696,87 @@ export const CompanyPlanCatalogPage: React.FC = () => {
             <Card
               hoverable
               style={{
-                borderRadius: 16,
+                borderRadius: 14,
                 borderColor: isCurrent ? '#1677ff' : isPending ? '#f59e0b' : isPro ? '#722ed1' : '#e2e8f0',
                 borderWidth: isCurrent || isPending || isPro ? 2 : 1,
-                boxShadow: isPro ? '0 10px 25px -5px rgba(114, 46, 209, 0.15)' : '0 4px 12px rgba(0,0,0,0.05)',
+                boxShadow: isPro ? '0 8px 20px -5px rgba(114, 46, 209, 0.14)' : '0 3px 10px rgba(0,0,0,0.05)',
                 position: 'relative',
                 height: '100%',
                 display: 'flex',
                 flexDirection: 'column',
               }}
-              bodyStyle={{ padding: '28px 24px', display: 'flex', flexDirection: 'column', flex: 1 }}
+              bodyStyle={{ padding: '18px 18px', display: 'flex', flexDirection: 'column', flex: 1 }}
             >
               {/* Header Gói */}
-              <div style={{ marginBottom: 20 }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-                  <Title level={4} style={{ margin: 0, fontWeight: 700 }}>
+              <div style={{ marginBottom: 8 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, marginBottom: 4 }}>
+                  <Title level={4} style={{ margin: 0, fontWeight: 700, fontSize: 17 }}>
                     {plan.name}
                   </Title>
                   {isPro && (
-                    <Tag icon={<FireOutlined />} color="purple" style={{ margin: 0, fontWeight: 600 }}>
+                    <Tag icon={<FireOutlined />} color="purple" style={{ margin: 0, fontWeight: 600, fontSize: 11 }}>
                       Phổ biến nhất
                     </Tag>
                   )}
                   {isEnterprise && (
-                    <Tag icon={<CrownOutlined />} color="gold" style={{ margin: 0, fontWeight: 600 }}>
+                    <Tag icon={<CrownOutlined />} color="gold" style={{ margin: 0, fontWeight: 600, fontSize: 11 }}>
                       Doanh nghiệp
                     </Tag>
                   )}
                 </div>
 
-                <div style={{ display: 'flex', alignItems: 'baseline', gap: 6, margin: '16px 0 8px' }}>
-                  <span style={{ fontSize: 32, fontWeight: 800, color: '#1e293b' }}>
+                <div style={{ display: 'flex', alignItems: 'baseline', gap: 6, margin: '8px 0 2px' }}>
+                  <span style={{ fontSize: 26, fontWeight: 800, color: '#1e293b' }}>
                     {priceObj.amount}
                   </span>
-                  <span style={{ color: '#64748b', fontSize: 13, fontWeight: 500 }}>
+                  <span style={{ color: '#64748b', fontSize: 12, fontWeight: 500 }}>
                     {priceObj.period}
                   </span>
                 </div>
               </div>
 
-              <Divider style={{ margin: '12px 0 20px' }} />
+              <Divider style={{ margin: '8px 0 12px' }} />
 
               {/* Danh sách quyền lợi & giới hạn tài nguyên */}
               <div style={{ flex: 1 }}>
-                <Text strong style={{ fontSize: 12, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: 0.5 }}>
+                <Text strong style={{ fontSize: 11, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: 0.5 }}>
                   Tài nguyên & Tính năng
                 </Text>
 
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginTop: 14 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                    <div style={{ width: 24, height: 24, borderRadius: '50%', background: '#e0f2fe', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                      <TeamOutlined style={{ color: '#0284c7', fontSize: 13 }} />
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 9, marginTop: 10 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <div style={{ width: 22, height: 22, borderRadius: '50%', background: '#e0f2fe', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                      <TeamOutlined style={{ color: '#0284c7', fontSize: 12 }} />
                     </div>
-                    <Text style={{ fontSize: 14 }}>
+                    <Text style={{ fontSize: 13 }}>
                       Tối đa <Text strong>{plan.maxUser}</Text> thành viên công ty
                     </Text>
                   </div>
 
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                    <div style={{ width: 24, height: 24, borderRadius: '50%', background: '#dcfce7', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                      <ApiOutlined style={{ color: '#16a34a', fontSize: 13 }} />
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <div style={{ width: 22, height: 22, borderRadius: '50%', background: '#dcfce7', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                      <ApiOutlined style={{ color: '#16a34a', fontSize: 12 }} />
                     </div>
-                    <Text style={{ fontSize: 14 }}>
+                    <Text style={{ fontSize: 13 }}>
                       Tối đa <Text strong>{plan.maxChannel}</Text> kênh kết nối Livechat
                     </Text>
                   </div>
 
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                    <div style={{ width: 24, height: 24, borderRadius: '50%', background: '#f3e8ff', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                      <DatabaseOutlined style={{ color: '#9333ea', fontSize: 13 }} />
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <div style={{ width: 22, height: 22, borderRadius: '50%', background: '#f3e8ff', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                      <DatabaseOutlined style={{ color: '#9333ea', fontSize: 12 }} />
                     </div>
-                    <Text style={{ fontSize: 14 }}>
+                    <Text style={{ fontSize: 13 }}>
                       Dung lượng tài liệu RAG: <Text strong>{formatStorage(plan.storageLimit)}</Text>
                     </Text>
                   </div>
 
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                    <div style={{ width: 24, height: 24, borderRadius: '50%', background: plan.aiEnabled ? '#faf5ff' : '#f1f5f9', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                      <RobotOutlined style={{ color: plan.aiEnabled ? '#722ed1' : '#94a3b8', fontSize: 13 }} />
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <div style={{ width: 22, height: 22, borderRadius: '50%', background: plan.aiEnabled ? '#faf5ff' : '#f1f5f9', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                      <RobotOutlined style={{ color: plan.aiEnabled ? '#722ed1' : '#94a3b8', fontSize: 12 }} />
                     </div>
                     <div>
-                      <Text style={{ fontSize: 14, color: plan.aiEnabled ? '#1e293b' : '#64748b' }}>
+                      <Text style={{ fontSize: 13, color: plan.aiEnabled ? '#1e293b' : '#64748b' }}>
                         {plan.aiEnabled ? (
                           <>
                             Hạn mức AI: <Text strong style={{ color: '#722ed1' }}>{new Intl.NumberFormat('vi-VN').format(plan.aiQuota)}</Text> lượt/tháng
@@ -777,11 +788,11 @@ export const CompanyPlanCatalogPage: React.FC = () => {
                     </div>
                   </div>
 
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                    <div style={{ width: 24, height: 24, borderRadius: '50%', background: '#ecfdf5', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                      <CheckOutlined style={{ color: '#059669', fontSize: 12 }} />
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <div style={{ width: 22, height: 22, borderRadius: '50%', background: '#ecfdf5', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                      <CheckOutlined style={{ color: '#059669', fontSize: 11 }} />
                     </div>
-                    <Text style={{ fontSize: 14 }}>
+                    <Text style={{ fontSize: 13 }}>
                       Chat Widget nhúng Website không giới hạn
                     </Text>
                   </div>
@@ -789,7 +800,7 @@ export const CompanyPlanCatalogPage: React.FC = () => {
               </div>
 
               {/* Nút đăng ký / nâng cấp / hạ cấp / đang dùng */}
-              <div style={{ marginTop: 28 }}>
+              <div style={{ marginTop: 16 }}>
                 {isCurrent ? (
                   Number(plan.price) > 0 ? (
                     <div style={{ display: 'flex', gap: 8 }}>
@@ -797,8 +808,8 @@ export const CompanyPlanCatalogPage: React.FC = () => {
                         disabled
                         style={{
                           flex: 1,
-                          height: 44,
-                          borderRadius: 10,
+                          height: 38,
+                          borderRadius: 8,
                           fontWeight: 600,
                           background: '#f1f5f9',
                           borderColor: '#cbd5e1',
@@ -813,8 +824,8 @@ export const CompanyPlanCatalogPage: React.FC = () => {
                         onClick={handleOpenRenewModal}
                         style={{
                           flex: 1,
-                          height: 44,
-                          borderRadius: 10,
+                          height: 38,
+                          borderRadius: 8,
                           fontWeight: 600,
                           background: '#16a34a',
                           borderColor: '#16a34a',
@@ -827,11 +838,10 @@ export const CompanyPlanCatalogPage: React.FC = () => {
                     <Button
                       type="primary"
                       block
-                      size="large"
                       disabled
                       style={{
-                        height: 44,
-                        borderRadius: 10,
+                        height: 38,
+                        borderRadius: 8,
                         fontWeight: 600,
                         background: '#e2e8f0',
                         borderColor: '#cbd5e1',
@@ -844,11 +854,10 @@ export const CompanyPlanCatalogPage: React.FC = () => {
                 ) : isPending ? (
                   <Button
                     block
-                    size="large"
                     disabled
                     style={{
-                      height: 44,
-                      borderRadius: 10,
+                      height: 38,
+                      borderRadius: 8,
                       fontWeight: 600,
                       background: '#fffbeb',
                       borderColor: '#fde68a',
@@ -860,12 +869,11 @@ export const CompanyPlanCatalogPage: React.FC = () => {
                 ) : isDowngrade ? (
                   <Button
                     block
-                    size="large"
                     icon={<CalendarOutlined />}
                     onClick={() => handleSelectDowngrade(plan)}
                     style={{
-                      height: 44,
-                      borderRadius: 10,
+                      height: 38,
+                      borderRadius: 8,
                       fontWeight: 600,
                       borderColor: '#d97706',
                       color: '#d97706',
@@ -878,12 +886,11 @@ export const CompanyPlanCatalogPage: React.FC = () => {
                   <Button
                     type="primary"
                     block
-                    size="large"
                     icon={<ThunderboltOutlined />}
                     onClick={() => handleSelectPlan(plan)}
                     style={{
-                      height: 44,
-                      borderRadius: 10,
+                      height: 38,
+                      borderRadius: 8,
                       fontWeight: 600,
                       background: isEnterprise ? '#faad14' : '#722ed1',
                       borderColor: isEnterprise ? '#faad14' : '#722ed1',
@@ -937,38 +944,41 @@ export const CompanyPlanCatalogPage: React.FC = () => {
         onCancel={() => setIsUpgradeModalOpen(false)}
         footer={null}
         width={560}
+        centered
         destroyOnClose
+        styles={{ body: { paddingTop: 8, paddingBottom: 4 } }}
       >
         {selectedPlan && (
-          <div style={{ marginTop: 16 }}>
+          <div>
             {/* Box Tóm Tắt Gói */}
             <Card
               size="small"
               style={{
-                borderRadius: 12,
+                borderRadius: 10,
                 background: '#f8fafc',
                 borderColor: '#e2e8f0',
-                marginBottom: 20,
+                marginBottom: 12,
               }}
+              styles={{ body: { padding: '10px 14px' } }}
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <div>
-                  <Text type="secondary" style={{ fontSize: 12 }}>Gói nâng cấp:</Text>
-                  <Title level={4} style={{ margin: 0, color: '#1e293b' }}>
+                  <Text type="secondary" style={{ fontSize: 11.5 }}>Gói nâng cấp:</Text>
+                  <Title level={5} style={{ margin: 0, color: '#1e293b', fontSize: 16 }}>
                     {selectedPlan.name}
                   </Title>
                 </div>
                 <div style={{ textAlign: 'right' }}>
-                  <span style={{ fontSize: 22, fontWeight: 800, color: '#1677ff' }}>
+                  <span style={{ fontSize: 19, fontWeight: 800, color: '#1677ff' }}>
                     {new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(selectedPlan.price)}
                   </span>
-                  <div style={{ fontSize: 11, color: '#64748b' }}>/ tháng</div>
+                  <span style={{ fontSize: 11.5, color: '#64748b', marginLeft: 4 }}>/ tháng</span>
                 </div>
               </div>
 
-              <Divider style={{ margin: '12px 0' }} />
+              <Divider style={{ margin: '8px 0' }} />
 
-              <div style={{ fontSize: 13, color: '#475569' }}>
+              <div style={{ fontSize: 12, color: '#475569' }}>
                 • Tối đa <Text strong>{selectedPlan.maxUser}</Text> thành viên •{' '}
                 <Text strong>{selectedPlan.maxChannel}</Text> kênh •{' '}
                 RAG <Text strong>{formatStorage(selectedPlan.storageLimit)}</Text>
@@ -979,9 +989,9 @@ export const CompanyPlanCatalogPage: React.FC = () => {
             </Card>
 
             {/* Chọn Chu Kỳ Thanh Toán (Chỉ 1 tháng hoặc 1 năm) */}
-            <div style={{ marginBottom: 20 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-                <Text strong style={{ fontSize: 13 }}>
+            <div style={{ marginBottom: 12 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                <Text strong style={{ fontSize: 12.5 }}>
                   Chọn chu kỳ đăng ký:
                 </Text>
                 {(calculation?.annualOnly || isCurrentSubscriptionAnnual) && (
@@ -994,18 +1004,18 @@ export const CompanyPlanCatalogPage: React.FC = () => {
                 value={durationMonths}
                 onChange={(e) => setDurationMonths(e.target.value)}
                 buttonStyle="solid"
-                style={{ width: '100%', display: 'flex', gap: 12 }}
+                style={{ width: '100%', display: 'flex', gap: 10 }}
               >
                 <Radio.Button
                   value={1}
                   disabled={Boolean(calculation?.annualOnly || isCurrentSubscriptionAnnual)}
-                  style={{ flex: 1, textAlign: 'center', borderRadius: 8, height: 42, lineHeight: '40px', fontWeight: 600 }}
+                  style={{ flex: 1, textAlign: 'center', borderRadius: 8, height: 36, lineHeight: '34px', fontWeight: 600, fontSize: 13 }}
                 >
                   1 Tháng (Theo tháng)
                 </Radio.Button>
                 <Radio.Button
                   value={12}
-                  style={{ flex: 1, textAlign: 'center', borderRadius: 8, height: 42, lineHeight: '40px', fontWeight: 600 }}
+                  style={{ flex: 1, textAlign: 'center', borderRadius: 8, height: 36, lineHeight: '34px', fontWeight: 600, fontSize: 13 }}
                 >
                   1 Năm (12 Tháng)
                 </Radio.Button>
@@ -1013,11 +1023,11 @@ export const CompanyPlanCatalogPage: React.FC = () => {
               {(calculation?.annualOnly || isCurrentSubscriptionAnnual) && (
                 <div
                   style={{
-                    marginTop: 8,
-                    fontSize: 12,
+                    marginTop: 6,
+                    fontSize: 11.5,
                     color: '#b45309',
                     background: '#fffbeb',
-                    padding: '8px 12px',
+                    padding: '6px 10px',
                     borderRadius: 8,
                     border: '1px solid #fef3c7',
                   }}
@@ -1028,36 +1038,36 @@ export const CompanyPlanCatalogPage: React.FC = () => {
             </div>
 
             {/* Phương Thức Thanh Toán */}
-            <div style={{ marginBottom: 24 }}>
-              <Text strong style={{ display: 'block', marginBottom: 8, fontSize: 13 }}>
+            <div style={{ marginBottom: 12 }}>
+              <Text strong style={{ display: 'block', marginBottom: 6, fontSize: 12.5 }}>
                 Phương thức thanh toán:
               </Text>
               <Radio.Group
                 value={paymentProvider}
                 onChange={(e) => setPaymentProvider(e.target.value)}
-                style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: 10 }}
+                style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: 8 }}
               >
-                <Radio value="SIMULATED" style={{ padding: '10px 14px', border: '1px solid #e2e8f0', borderRadius: 10, width: '100%' }}>
-                  <Space direction="vertical" size={2}>
-                    <Space>
-                      <ThunderboltOutlined style={{ color: '#10b981', fontSize: 16 }} />
-                      <span style={{ fontWeight: 700, fontSize: 14 }}>Thanh toán kích hoạt ngay (Thử nghiệm / Test)</span>
-                      <Tag color="success">Kích hoạt tức thì</Tag>
+                <Radio value="SIMULATED" style={{ padding: '8px 12px', border: '1px solid #e2e8f0', borderRadius: 10, width: '100%', margin: 0 }}>
+                  <Space direction="vertical" size={1}>
+                    <Space size={6}>
+                      <ThunderboltOutlined style={{ color: '#10b981', fontSize: 14 }} />
+                      <span style={{ fontWeight: 700, fontSize: 13 }}>Thanh toán kích hoạt ngay (Thử nghiệm / Test)</span>
+                      <Tag color="success" style={{ margin: 0, fontSize: 11 }}>Kích hoạt tức thì</Tag>
                     </Space>
-                    <span style={{ color: '#64748b', fontSize: 12, paddingLeft: 22 }}>
-                      Kích hoạt gói cước ngay lập tức mà không cần chuyển tiền thật. Phục vụ kiểm thử luồng nghiệp vụ.
+                    <span style={{ color: '#64748b', fontSize: 11.5, paddingLeft: 20 }}>
+                      Kích hoạt gói cước ngay lập tức mà không cần chuyển tiền thật.
                     </span>
                   </Space>
                 </Radio>
-                <Radio value="SEPAY" style={{ padding: '10px 14px', border: '1px solid #e2e8f0', borderRadius: 10, width: '100%' }}>
-                  <Space direction="vertical" size={2}>
-                    <Space>
-                      <QrcodeOutlined style={{ color: '#2563eb', fontSize: 16 }} />
-                      <span style={{ fontWeight: 700, fontSize: 14, color: '#1e40af' }}>Cổng thanh toán SePay (VietQR Tự Động)</span>
-                      <Tag color="blue">VietQR 24/7 & Auto Webhook</Tag>
+                <Radio value="SEPAY" style={{ padding: '8px 12px', border: '1px solid #e2e8f0', borderRadius: 10, width: '100%', margin: 0 }}>
+                  <Space direction="vertical" size={1}>
+                    <Space size={6}>
+                      <QrcodeOutlined style={{ color: '#2563eb', fontSize: 14 }} />
+                      <span style={{ fontWeight: 700, fontSize: 13, color: '#1e40af' }}>Cổng thanh toán SePay (VietQR Tự Động)</span>
+                      <Tag color="blue" style={{ margin: 0, fontSize: 11 }}>VietQR 24/7 & Auto Webhook</Tag>
                     </Space>
-                    <span style={{ color: '#64748b', fontSize: 12, paddingLeft: 22 }}>
-                      Quét mã QR chuyển khoản ngân hàng qua SePay. Tự động đối soát Webhook hoặc xác nhận thử nghiệm ngay trên trang.
+                    <span style={{ color: '#64748b', fontSize: 11.5, paddingLeft: 20 }}>
+                      Quét mã QR chuyển khoản qua SePay. Tự động đối soát Webhook kích hoạt gói.
                     </span>
                   </Space>
                 </Radio>
@@ -1067,15 +1077,15 @@ export const CompanyPlanCatalogPage: React.FC = () => {
             {/* Chi tiết thanh toán & Khấu trừ Proration */}
             <div
               style={{
-                padding: '16px 20px',
+                padding: '12px 16px',
                 background: '#f8fafc',
                 border: '1px solid #e2e8f0',
-                borderRadius: 12,
-                marginBottom: 24,
+                borderRadius: 10,
+                marginBottom: 14,
               }}
             >
               {loadingCalc ? (
-                <div style={{ textAlign: 'center', padding: '16px 0' }}>
+                <div style={{ textAlign: 'center', padding: '10px 0' }}>
                   <Spin size="small" tip="Đang tính toán chi phí khấu trừ..." />
                 </div>
               ) : (
@@ -1084,8 +1094,8 @@ export const CompanyPlanCatalogPage: React.FC = () => {
                     style={{
                       display: 'flex',
                       justifyContent: 'space-between',
-                      marginBottom: 8,
-                      fontSize: 13,
+                      marginBottom: 6,
+                      fontSize: 12.5,
                       color: '#64748b',
                     }}
                   >
@@ -1103,19 +1113,19 @@ export const CompanyPlanCatalogPage: React.FC = () => {
                         display: 'flex',
                         justifyContent: 'space-between',
                         alignItems: 'center',
-                        marginBottom: 10,
-                        padding: '6px 12px',
+                        marginBottom: 6,
+                        padding: '4px 10px',
                         background: '#ecfdf5',
                         border: '1px dashed #10b981',
-                        borderRadius: 8,
-                        fontSize: 13,
+                        borderRadius: 6,
+                        fontSize: 12,
                         color: '#065f46',
                       }}
                     >
                       <span>
                         Khấu trừ tiền thừa gói cũ (còn <strong>{calculation.remainingDays} ngày</strong>):
                       </span>
-                      <strong style={{ color: '#059669', fontSize: 14 }}>
+                      <strong style={{ color: '#059669', fontSize: 13 }}>
                         - {new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(
                           calculation.unusedCreditAmount
                         )}
@@ -1123,7 +1133,7 @@ export const CompanyPlanCatalogPage: React.FC = () => {
                     </div>
                   )}
 
-                  <Divider style={{ margin: '10px 0' }} />
+                  <Divider style={{ margin: '8px 0' }} />
 
                   <div
                     style={{
@@ -1133,14 +1143,14 @@ export const CompanyPlanCatalogPage: React.FC = () => {
                     }}
                   >
                     <div>
-                      <Text strong style={{ fontSize: 15, color: '#1e293b' }}>
+                      <Text strong style={{ fontSize: 14, color: '#1e293b' }}>
                         Tổng thanh toán thực tế:
                       </Text>
                       <div style={{ fontSize: 11, color: '#64748b' }}>
                         Hạn dùng mới: {durationMonths} tháng tính từ hôm nay
                       </div>
                     </div>
-                    <span style={{ fontSize: 24, fontWeight: 800, color: '#1677ff' }}>
+                    <span style={{ fontSize: 20, fontWeight: 800, color: '#1677ff' }}>
                       {new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(
                         calculation ? calculation.finalAmountToPay : selectedPlan.price * durationMonths
                       )}
@@ -1150,18 +1160,18 @@ export const CompanyPlanCatalogPage: React.FC = () => {
               )}
             </div>
 
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 12 }}>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
               <Button onClick={() => setIsUpgradeModalOpen(false)}>Hủy</Button>
               <Button
                 type="primary"
-                size="large"
                 icon={<ThunderboltOutlined />}
                 loading={upgrading}
                 onClick={handleConfirmUpgrade}
                 style={{
+                  height: 36,
                   borderRadius: 8,
                   fontWeight: 600,
-                  padding: '0 24px',
+                  padding: '0 20px',
                 }}
               >
                 Xác nhận nâng cấp gói
@@ -1171,85 +1181,173 @@ export const CompanyPlanCatalogPage: React.FC = () => {
         )}
       </Modal>
 
-      {/* Modal Xác Nhận Chuyển Gói Thấp Hơn (Downgrade vào cuối chu kỳ) */}
+      {/* Modal Chuyển Gói Thấp Hơn (Trả phí: thanh toán xong mới giữ trạng thái chuyển; Miễn phí Starter: chỉ cần xác nhận) */}
       <Modal
         title={
           <Space>
-            <CalendarOutlined style={{ color: '#d97706', fontSize: 20 }} />
-            <span style={{ fontSize: 17, fontWeight: 700 }}>
-              Xác Nhận Chuyển Sang Gói {selectedDowngradePlan?.name}
+            <CalendarOutlined style={{ color: '#d97706', fontSize: 18 }} />
+            <span style={{ fontSize: 16, fontWeight: 700 }}>
+              {selectedDowngradePlan && Number(selectedDowngradePlan.price) > 0
+                ? `Thanh Toán & Chuyển Sang Gói ${selectedDowngradePlan.name}`
+                : `Xác Nhận Chuyển Sang Gói ${selectedDowngradePlan?.name}`}
             </span>
           </Space>
         }
         open={downgradeModalOpen}
         onCancel={() => setDowngradeModalOpen(false)}
         footer={null}
-        width={540}
+        width={selectedDowngradePlan && Number(selectedDowngradePlan.price) > 0 ? 560 : 500}
+        centered
         destroyOnClose
+        styles={{ body: { paddingTop: 8, paddingBottom: 4 } }}
       >
-        {selectedDowngradePlan && (
-          <div style={{ marginTop: 16 }}>
-            <Alert
-              type="info"
-              showIcon
-              style={{ marginBottom: 20, borderRadius: 10 }}
-              message={
-                <div>
-                  <div style={{ fontWeight: 600, marginBottom: 4 }}>Quy tắc chuyển đổi gói cước:</div>
-                  <div style={{ fontSize: 13, color: '#334155' }}>
-                    Gói <strong>{selectedDowngradePlan.name}</strong> sẽ chính thức được kích hoạt vào ngày{' '}
-                    <strong>{subscription?.endAt ? new Date(subscription.endAt).toLocaleDateString('vi-VN') : 'kết thúc chu kỳ'}</strong>.
+        {selectedDowngradePlan && (() => {
+          const isPaidDowngrade = Number(selectedDowngradePlan.price) > 0;
+          const totalAmount = Number(selectedDowngradePlan.price) * downgradeDurationMonths;
+          return (
+            <div>
+              <Alert
+                type="info"
+                showIcon
+                style={{ marginBottom: 12, borderRadius: 8, padding: '8px 12px' }}
+                message={
+                  <div>
+                    <div style={{ fontSize: 12.5, color: '#334155' }}>
+                      {isPaidDowngrade ? (
+                        <>
+                          Sau khi <strong>hoàn tất thanh toán</strong>, hệ thống sẽ giữ trạng thái chuyển sang gói{' '}
+                          <strong>{selectedDowngradePlan.name} ({downgradeDurationMonths} tháng)</strong> và áp dụng vào ngày{' '}
+                          <strong>{subscription?.endAt ? new Date(subscription.endAt).toLocaleDateString('vi-VN') : 'kết thúc chu kỳ'}</strong>.
+                        </>
+                      ) : (
+                        <>
+                          Gói <strong>{selectedDowngradePlan.name}</strong> (Miễn phí) sẽ chính thức được kích hoạt vào ngày{' '}
+                          <strong>{subscription?.endAt ? new Date(subscription.endAt).toLocaleDateString('vi-VN') : 'kết thúc chu kỳ'}</strong>.
+                        </>
+                      )}
+                    </div>
+                    <div style={{ fontSize: 11.5, color: '#64748b', marginTop: 2 }}>
+                      Từ nay đến ngày đó, công ty vẫn tiếp tục sử dụng toàn bộ quyền lợi của gói <strong>{currentPlan?.name}</strong>.
+                    </div>
                   </div>
-                  <div style={{ fontSize: 12, color: '#64748b', marginTop: 6 }}>
-                    Trong thời gian từ nay đến ngày đó, công ty vẫn được sử dụng toàn bộ tính năng và quyền lợi của gói hiện tại (<strong>{currentPlan?.name}</strong>) mà không bị gián đoạn.
+                }
+              />
+
+              {isPaidDowngrade && (
+                <>
+                  <div style={{ marginBottom: 12 }}>
+                    <Text strong style={{ display: 'block', marginBottom: 6, fontSize: 12.5 }}>
+                      Chọn chu kỳ gói mới ({selectedDowngradePlan.name}):
+                    </Text>
+                    <Radio.Group
+                      value={downgradeDurationMonths}
+                      onChange={(e) => setDowngradeDurationMonths(e.target.value)}
+                      buttonStyle="solid"
+                      style={{ width: '100%', display: 'flex', gap: 10 }}
+                    >
+                      <Radio.Button
+                        value={1}
+                        style={{ flex: 1, textAlign: 'center', height: 36, lineHeight: '34px', borderRadius: 8, fontWeight: 600, fontSize: 13 }}
+                      >
+                        1 Tháng ({formatPrice(selectedDowngradePlan.price).amount})
+                      </Radio.Button>
+                      <Radio.Button
+                        value={12}
+                        style={{ flex: 1, textAlign: 'center', height: 36, lineHeight: '34px', borderRadius: 8, fontWeight: 600, fontSize: 13 }}
+                      >
+                        1 Năm / 12 Tháng ({formatPrice(Number(selectedDowngradePlan.price) * 12).amount})
+                      </Radio.Button>
+                    </Radio.Group>
                   </div>
-                </div>
-              }
-            />
 
-            <Card size="small" style={{ borderRadius: 10, background: '#f8fafc', marginBottom: 20, borderColor: '#e2e8f0' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 10 }}>
-                <Text type="secondary">Gói hiện tại của công ty:</Text>
-                <Text strong>{currentPlan?.name}</Text>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 10 }}>
-                <Text type="secondary">Gói đăng ký chuyển sang:</Text>
-                <Text strong style={{ color: '#1677ff' }}>
-                  {selectedDowngradePlan.name} ({formatPrice(selectedDowngradePlan.price).amount}/tháng)
-                </Text>
-              </div>
-              <Divider style={{ margin: '10px 0' }} />
-              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                <Text type="secondary">Thời điểm áp dụng gói mới:</Text>
-                <Text strong style={{ color: '#d97706' }}>
-                  {subscription?.endAt ? new Date(subscription.endAt).toLocaleDateString('vi-VN') : 'Sau khi hết hạn'}
-                </Text>
-              </div>
-            </Card>
+                  <div style={{ marginBottom: 12 }}>
+                    <Text strong style={{ display: 'block', marginBottom: 6, fontSize: 12.5 }}>
+                      Phương thức thanh toán:
+                    </Text>
+                    <Radio.Group
+                      value={downgradePaymentProvider}
+                      onChange={(e) => setDowngradePaymentProvider(e.target.value)}
+                      style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: 6 }}
+                    >
+                      <Radio value="SIMULATED" style={{ padding: '7px 12px', border: '1px solid #e2e8f0', borderRadius: 8, width: '100%', margin: 0 }}>
+                        <Space size={6}>
+                          <ThunderboltOutlined style={{ color: '#10b981', fontSize: 14 }} />
+                          <span style={{ fontWeight: 600, fontSize: 13 }}>Thanh toán thử nghiệm (Kích hoạt trạng thái ngay)</span>
+                        </Space>
+                      </Radio>
+                      <Radio value="SEPAY" style={{ padding: '7px 12px', border: '1px solid #e2e8f0', borderRadius: 8, width: '100%', margin: 0 }}>
+                        <Space size={6}>
+                          <QrcodeOutlined style={{ color: '#2563eb', fontSize: 14 }} />
+                          <span style={{ fontWeight: 600, fontSize: 13, color: '#1e40af' }}>Cổng thanh toán SePay (VietQR Tự Động)</span>
+                        </Space>
+                      </Radio>
+                    </Radio.Group>
+                  </div>
+                </>
+              )}
 
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 12 }}>
-              <Button onClick={() => setDowngradeModalOpen(false)}>Hủy</Button>
-              <Button
-                type="primary"
-                danger
-                size="large"
-                loading={downgrading}
-                onClick={handleConfirmDowngrade}
-                style={{ borderRadius: 8, fontWeight: 600 }}
+              <Card
+                size="small"
+                style={{ borderRadius: 10, background: '#f8fafc', marginBottom: 14, borderColor: '#e2e8f0' }}
+                styles={{ body: { padding: '10px 14px' } }}
               >
-                Xác nhận đặt lịch chuyển gói
-              </Button>
+                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6, fontSize: 12.5 }}>
+                  <Text type="secondary">Gói hiện tại:</Text>
+                  <Text strong>{currentPlan?.name}</Text>
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6, fontSize: 12.5 }}>
+                  <Text type="secondary">Gói đăng ký chuyển sang:</Text>
+                  <Text strong style={{ color: '#1677ff' }}>
+                    {selectedDowngradePlan.name} {isPaidDowngrade ? `(${downgradeDurationMonths} tháng)` : '(Miễn phí)'}
+                  </Text>
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: isPaidDowngrade ? 6 : 0, fontSize: 12.5 }}>
+                  <Text type="secondary">Thời điểm áp dụng gói mới:</Text>
+                  <Text strong style={{ color: '#d97706' }}>
+                    {subscription?.endAt ? new Date(subscription.endAt).toLocaleDateString('vi-VN') : 'Sau khi hết hạn'}
+                  </Text>
+                </div>
+                {isPaidDowngrade && (
+                  <>
+                    <Divider style={{ margin: '8px 0' }} />
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <Text strong style={{ fontSize: 13.5 }}>Tổng tiền thanh toán:</Text>
+                      <Text strong style={{ fontSize: 18, color: '#16a34a' }}>
+                        {new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(totalAmount)}
+                      </Text>
+                    </div>
+                  </>
+                )}
+              </Card>
+
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+                <Button onClick={() => setDowngradeModalOpen(false)}>Đóng</Button>
+                <Button
+                  type="primary"
+                  loading={downgrading}
+                  onClick={handleConfirmDowngrade}
+                  style={{
+                    height: 36,
+                    borderRadius: 8,
+                    fontWeight: 600,
+                    background: isPaidDowngrade ? '#1677ff' : '#d97706',
+                    borderColor: isPaidDowngrade ? '#1677ff' : '#d97706',
+                  }}
+                >
+                  {isPaidDowngrade ? 'Tiến hành thanh toán & Đặt lịch chuyển' : 'Xác nhận chuyển sang gói Miễn phí'}
+                </Button>
+              </div>
             </div>
-          </div>
-        )}
+          );
+        })()}
       </Modal>
 
       {/* Modal Gia Hạn Gói Cước Hiện Tại */}
       <Modal
         title={
           <Space>
-            <ReloadOutlined style={{ color: '#16a34a', fontSize: 20 }} />
-            <span style={{ fontSize: 17, fontWeight: 700 }}>
+            <ReloadOutlined style={{ color: '#16a34a', fontSize: 18 }} />
+            <span style={{ fontSize: 16, fontWeight: 700 }}>
               Gia Hạn Gói Cước {currentPlan?.name}
             </span>
           </Space>
@@ -1257,88 +1355,91 @@ export const CompanyPlanCatalogPage: React.FC = () => {
         open={isRenewModalOpen}
         onCancel={() => setIsRenewModalOpen(false)}
         footer={null}
-        width={540}
+        width={560}
+        centered
         destroyOnClose
+        styles={{ body: { paddingTop: 8, paddingBottom: 4 } }}
       >
         {currentPlan && (
-          <div style={{ marginTop: 16 }}>
+          <div>
             {/* Box Tóm Tắt Gói */}
             <Card
               size="small"
               style={{
-                borderRadius: 12,
+                borderRadius: 10,
                 background: '#f8fafc',
                 borderColor: '#e2e8f0',
-                marginBottom: 20,
+                marginBottom: 12,
               }}
+              styles={{ body: { padding: '10px 14px' } }}
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <div>
-                  <Text type="secondary" style={{ fontSize: 12 }}>Gói đang sử dụng:</Text>
-                  <Title level={4} style={{ margin: 0, color: '#1e293b' }}>
+                  <Text type="secondary" style={{ fontSize: 11.5 }}>Gói đang sử dụng:</Text>
+                  <Title level={5} style={{ margin: 0, color: '#1e293b', fontSize: 16 }}>
                     {currentPlan.name}
                   </Title>
                 </div>
                 <div style={{ textAlign: 'right' }}>
-                  <span style={{ fontSize: 22, fontWeight: 800, color: '#16a34a' }}>
+                  <span style={{ fontSize: 19, fontWeight: 800, color: '#16a34a' }}>
                     {new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(currentPlan.price)}
                   </span>
-                  <div style={{ fontSize: 11, color: '#64748b' }}>/ tháng</div>
+                  <span style={{ fontSize: 11.5, color: '#64748b', marginLeft: 4 }}>/ tháng</span>
                 </div>
               </div>
             </Card>
 
             {/* Chọn Chu Kỳ Gia Hạn */}
-            <div style={{ marginBottom: 20 }}>
-              <Text strong style={{ display: 'block', marginBottom: 8, fontSize: 13 }}>
+            <div style={{ marginBottom: 12 }}>
+              <Text strong style={{ display: 'block', marginBottom: 6, fontSize: 12.5 }}>
                 Chọn thời gian gia hạn:
               </Text>
               <Radio.Group
                 value={renewDurationMonths}
                 onChange={(e) => setRenewDurationMonths(e.target.value)}
                 buttonStyle="solid"
-                style={{ width: '100%', display: 'flex', gap: 12 }}
+                style={{ width: '100%', display: 'flex', gap: 10 }}
               >
-                <Radio.Button value={1} style={{ flex: 1, textAlign: 'center', borderRadius: 8, height: 42, lineHeight: '40px', fontWeight: 600 }}>
+                <Radio.Button value={1} style={{ flex: 1, textAlign: 'center', borderRadius: 8, height: 36, lineHeight: '34px', fontWeight: 600, fontSize: 13 }}>
                   Thêm 1 Tháng
                 </Radio.Button>
-                <Radio.Button value={12} style={{ flex: 1, textAlign: 'center', borderRadius: 8, height: 42, lineHeight: '40px', fontWeight: 600 }}>
+                <Radio.Button value={12} style={{ flex: 1, textAlign: 'center', borderRadius: 8, height: 36, lineHeight: '34px', fontWeight: 600, fontSize: 13 }}>
                   Thêm 1 Năm (12 Tháng)
                 </Radio.Button>
               </Radio.Group>
             </div>
 
             {/* Phương Thức Thanh Toán */}
-            <div style={{ marginBottom: 24 }}>
-              <Text strong style={{ display: 'block', marginBottom: 8, fontSize: 13 }}>
+            <div style={{ marginBottom: 12 }}>
+              <Text strong style={{ display: 'block', marginBottom: 6, fontSize: 12.5 }}>
                 Phương thức thanh toán:
               </Text>
               <Radio.Group
                 value={renewPaymentProvider}
                 onChange={(e) => setRenewPaymentProvider(e.target.value)}
-                style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: 10 }}
+                style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: 8 }}
               >
-                <Radio value="SIMULATED" style={{ padding: '10px 14px', border: '1px solid #e2e8f0', borderRadius: 10, width: '100%' }}>
-                  <Space direction="vertical" size={2}>
-                    <Space>
-                      <ThunderboltOutlined style={{ color: '#10b981', fontSize: 16 }} />
-                      <span style={{ fontWeight: 700, fontSize: 14 }}>Thanh toán kích hoạt ngay (Thử nghiệm / Test)</span>
-                      <Tag color="success">Kích hoạt tức thì</Tag>
+                <Radio value="SIMULATED" style={{ padding: '8px 12px', border: '1px solid #e2e8f0', borderRadius: 10, width: '100%', margin: 0 }}>
+                  <Space direction="vertical" size={1}>
+                    <Space size={6}>
+                      <ThunderboltOutlined style={{ color: '#10b981', fontSize: 14 }} />
+                      <span style={{ fontWeight: 700, fontSize: 13 }}>Thanh toán kích hoạt ngay (Thử nghiệm / Test)</span>
+                      <Tag color="success" style={{ margin: 0, fontSize: 11 }}>Kích hoạt tức thì</Tag>
                     </Space>
-                    <span style={{ color: '#64748b', fontSize: 12, paddingLeft: 22 }}>
-                      Kích hoạt gia hạn gói cước ngay lập tức mà không cần chuyển tiền thật. Phục vụ kiểm thử luồng nghiệp vụ.
+                    <span style={{ color: '#64748b', fontSize: 11.5, paddingLeft: 20 }}>
+                      Kích hoạt gia hạn ngay lập tức mà không cần chuyển tiền thật.
                     </span>
                   </Space>
                 </Radio>
-                <Radio value="SEPAY" style={{ padding: '10px 14px', border: '1px solid #e2e8f0', borderRadius: 10, width: '100%' }}>
-                  <Space direction="vertical" size={2}>
-                    <Space>
-                      <QrcodeOutlined style={{ color: '#2563eb', fontSize: 16 }} />
-                      <span style={{ fontWeight: 700, fontSize: 14, color: '#1e40af' }}>Cổng thanh toán SePay (VietQR Tự Động)</span>
-                      <Tag color="blue">VietQR 24/7 & Auto Webhook</Tag>
+                <Radio value="SEPAY" style={{ padding: '8px 12px', border: '1px solid #e2e8f0', borderRadius: 10, width: '100%', margin: 0 }}>
+                  <Space direction="vertical" size={1}>
+                    <Space size={6}>
+                      <QrcodeOutlined style={{ color: '#2563eb', fontSize: 14 }} />
+                      <span style={{ fontWeight: 700, fontSize: 13, color: '#1e40af' }}>Cổng thanh toán SePay (VietQR Tự Động)</span>
+                      <Tag color="blue" style={{ margin: 0, fontSize: 11 }}>VietQR 24/7 & Auto Webhook</Tag>
                     </Space>
-                    <span style={{ color: '#64748b', fontSize: 12, paddingLeft: 22 }}>
-                      Quét mã QR chuyển khoản gia hạn qua SePay. Tự động đối soát Webhook hoặc xác nhận thử nghiệm ngay trên trang.
+                    <span style={{ color: '#64748b', fontSize: 11.5, paddingLeft: 20 }}>
+                      Quét mã QR chuyển khoản gia hạn qua SePay. Tự động đối soát Webhook.
                     </span>
                   </Space>
                 </Radio>
@@ -1348,20 +1449,20 @@ export const CompanyPlanCatalogPage: React.FC = () => {
             {/* Chi Tiết Gia Hạn & Cộng Dồn Thời Gian */}
             <div
               style={{
-                padding: '16px 20px',
+                padding: '12px 16px',
                 background: '#f0fdf4',
                 border: '1px solid #bbf7d0',
-                borderRadius: 12,
-                marginBottom: 24,
+                borderRadius: 10,
+                marginBottom: 14,
               }}
             >
-              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8, fontSize: 13, color: '#166534' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6, fontSize: 12.5, color: '#166534' }}>
                 <span>Hạn sử dụng hiện tại:</span>
                 <span style={{ fontWeight: 600 }}>
                   {subscription?.endAt ? new Date(subscription.endAt).toLocaleDateString('vi-VN') : 'Hôm nay'}
                 </span>
               </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8, fontSize: 13, color: '#166534' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6, fontSize: 12.5, color: '#166534' }}>
                 <span>Hạn sử dụng sau khi gia hạn:</span>
                 <span style={{ fontWeight: 700, color: '#15803d' }}>
                   {(() => {
@@ -1375,14 +1476,14 @@ export const CompanyPlanCatalogPage: React.FC = () => {
                 </span>
               </div>
 
-              <Divider style={{ margin: '10px 0', borderColor: '#bbf7d0' }} />
+              <Divider style={{ margin: '8px 0', borderColor: '#bbf7d0' }} />
 
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <div>
-                  <Text strong style={{ fontSize: 15, color: '#14532d' }}>Tổng thanh toán gia hạn:</Text>
+                  <Text strong style={{ fontSize: 14, color: '#14532d' }}>Tổng thanh toán gia hạn:</Text>
                   <div style={{ fontSize: 11, color: '#166534' }}>Cộng dồn liên tục, không gián đoạn dịch vụ</div>
                 </div>
-                <span style={{ fontSize: 24, fontWeight: 800, color: '#16a34a' }}>
+                <span style={{ fontSize: 20, fontWeight: 800, color: '#16a34a' }}>
                   {new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(
                     currentPlan.price * renewDurationMonths
                   )}
@@ -1390,18 +1491,18 @@ export const CompanyPlanCatalogPage: React.FC = () => {
               </div>
             </div>
 
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 12 }}>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
               <Button onClick={() => setIsRenewModalOpen(false)}>Hủy</Button>
               <Button
                 type="primary"
-                size="large"
                 icon={<ReloadOutlined />}
                 loading={renewing}
                 onClick={handleConfirmRenew}
                 style={{
+                  height: 36,
                   borderRadius: 8,
                   fontWeight: 600,
-                  padding: '0 24px',
+                  padding: '0 20px',
                   background: '#16a34a',
                   borderColor: '#16a34a',
                 }}
@@ -1641,9 +1742,9 @@ export const CompanyPlanCatalogPage: React.FC = () => {
       {/* Modal Lịch Sử Thanh Toán & Hóa Đơn */}
       <Modal
         title={
-          <Space>
-            <HistoryOutlined style={{ color: '#1677ff', fontSize: 20 }} />
-            <span style={{ fontSize: 17, fontWeight: 700 }}>
+          <Space size={8}>
+            <HistoryOutlined style={{ color: '#1677ff', fontSize: 18 }} />
+            <span style={{ fontSize: 16, fontWeight: 700, color: '#0f172a' }}>
               Lịch Sử Thanh Toán & Hóa Đơn Doanh Nghiệp
             </span>
           </Space>
@@ -1651,74 +1752,146 @@ export const CompanyPlanCatalogPage: React.FC = () => {
         open={isHistoryModalOpen}
         onCancel={() => setIsHistoryModalOpen(false)}
         footer={null}
-        width={860}
+        width={1040}
+        centered
         destroyOnClose
+        styles={{ body: { paddingTop: 12, paddingBottom: 8 } }}
       >
-        <div style={{ marginTop: 12 }}>
-          <Table
-            dataSource={paymentHistory}
-            rowKey="id"
-            loading={loadingHistory}
-            pagination={{ pageSize: 8, showTotal: (total) => `Tổng cộng ${total} giao dịch` }}
-            columns={[
-              {
-                title: 'Mã GD',
-                dataIndex: 'transactionRef',
-                key: 'transactionRef',
-                render: (val: string) => <Text code style={{ fontWeight: 700 }}>{val}</Text>,
-              },
-              {
-                title: 'Loại GD',
-                dataIndex: 'orderType',
-                key: 'orderType',
-                render: (type: string) => (
-                  <Tag color={type === 'UPGRADE' ? 'blue' : 'purple'}>
-                    {type === 'UPGRADE' ? 'Nâng cấp' : 'Gia hạn'}
+        <Table
+          dataSource={paymentHistory}
+          rowKey="id"
+          size="middle"
+          loading={loadingHistory}
+          pagination={{
+            pageSize: 6,
+            showSizeChanger: false,
+            showTotal: (total) => (
+              <span style={{ color: '#64748b', fontSize: 13 }}>
+                Tổng cộng <strong style={{ color: '#0f172a' }}>{total}</strong> giao dịch
+              </span>
+            ),
+            style: { marginBottom: 4 },
+          }}
+          columns={[
+            {
+              title: 'Mã giao dịch',
+              dataIndex: 'transactionRef',
+              key: 'transactionRef',
+              width: 185,
+              render: (val: string) => (
+                <Text
+                  code
+                  style={{
+                    fontWeight: 600,
+                    fontSize: 12,
+                    whiteSpace: 'nowrap',
+                    color: '#334155',
+                  }}
+                >
+                  {val}
+                </Text>
+              ),
+            },
+            {
+              title: 'Loại GD',
+              dataIndex: 'orderType',
+              key: 'orderType',
+              width: 105,
+              align: 'center',
+              render: (type: string, record: PaymentResponse) => {
+                const isDowngrade = type === 'DOWNGRADE' || record.transactionRef?.startsWith('DWG_');
+                const isUpgrade = type === 'UPGRADE' || record.transactionRef?.startsWith('UPG');
+                if (isDowngrade) {
+                  return <Tag color="orange" style={{ margin: 0, fontWeight: 600 }}>Chuyển gói</Tag>;
+                }
+                return (
+                  <Tag color={isUpgrade ? 'blue' : 'purple'} style={{ margin: 0, fontWeight: 600 }}>
+                    {isUpgrade ? 'Nâng cấp' : 'Gia hạn'}
                   </Tag>
-                ),
+                );
               },
-              {
-                title: 'Gói cước',
-                dataIndex: 'planName',
-                key: 'planName',
-                render: (val: string) => <Text strong>{val || 'N/A'}</Text>,
+            },
+            {
+              title: 'Gói cước',
+              dataIndex: 'planName',
+              key: 'planName',
+              width: 200,
+              render: (val: string) => (
+                <Text strong style={{ color: '#1e293b', whiteSpace: 'nowrap', fontSize: 13 }}>
+                  {val || 'N/A'}
+                </Text>
+              ),
+            },
+            {
+              title: 'Số tiền',
+              dataIndex: 'amount',
+              key: 'amount',
+              width: 140,
+              align: 'right',
+              render: (val: number) => (
+                <Text
+                  strong
+                  style={{
+                    color: '#16a34a',
+                    whiteSpace: 'nowrap',
+                    fontVariantNumeric: 'tabular-nums',
+                    fontSize: 13,
+                  }}
+                >
+                  {new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(val || 0)}
+                </Text>
+              ),
+            },
+            {
+              title: 'Phương thức',
+              dataIndex: 'provider',
+              key: 'provider',
+              width: 115,
+              align: 'center',
+              render: (p: string) => {
+                const color = p === 'SEPAY' ? 'blue' : p === 'SIMULATED' ? 'purple' : p === 'VIETQR' ? 'cyan' : 'default';
+                return (
+                  <Tag color={color} style={{ margin: 0, fontWeight: 600 }}>
+                    {p || 'OTHER'}
+                  </Tag>
+                );
               },
-              {
-                title: 'Số tiền',
-                dataIndex: 'amount',
-                key: 'amount',
-                render: (val: number) => (
-                  <Text strong style={{ color: '#16a34a' }}>
-                    {new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(val)}
-                  </Text>
-                ),
+            },
+            {
+              title: 'Trạng thái',
+              dataIndex: 'status',
+              key: 'status',
+              width: 120,
+              align: 'center',
+              render: (status: string) => {
+                if (status === 'SUCCESS') return <Tag color="success" style={{ margin: 0, fontWeight: 600 }}>Thành công</Tag>;
+                if (status === 'PENDING') return <Tag color="gold" style={{ margin: 0, fontWeight: 600 }}>Chờ thanh toán</Tag>;
+                if (status === 'CANCELLED') return <Tag color="default" style={{ margin: 0, fontWeight: 600 }}>Đã hủy</Tag>;
+                return <Tag color="error" style={{ margin: 0, fontWeight: 600 }}>Thất bại</Tag>;
               },
-              {
-                title: 'Phương thức',
-                dataIndex: 'provider',
-                key: 'provider',
-                render: (p: string) => <Tag>{p}</Tag>,
-              },
-              {
-                title: 'Trạng thái',
-                dataIndex: 'status',
-                key: 'status',
-                render: (status: string) => {
-                  if (status === 'SUCCESS') return <Tag color="green">Thành công</Tag>;
-                  if (status === 'PENDING') return <Tag color="gold">Chờ thanh toán</Tag>;
-                  if (status === 'CANCELLED') return <Tag color="default">Đã hủy</Tag>;
-                  return <Tag color="red">Thất bại</Tag>;
-                },
-              },
-              {
-                title: 'Thời gian',
-                dataIndex: 'createdAt',
-                key: 'createdAt',
-                render: (date: string) => (date ? new Date(date).toLocaleString('vi-VN') : '—'),
-              },
-            ]}
-          />
-        </div>
+            },
+            {
+              title: 'Thời gian',
+              dataIndex: 'createdAt',
+              key: 'createdAt',
+              width: 155,
+              align: 'right',
+              render: (date: string) => (
+                <Text style={{ color: '#475569', fontSize: 12.5, whiteSpace: 'nowrap' }}>
+                  {date
+                    ? new Date(date).toLocaleString('vi-VN', {
+                        hour: '2-digit',
+                        minute: '2-digit',
+                        day: '2-digit',
+                        month: '2-digit',
+                        year: 'numeric',
+                      })
+                    : '—'}
+                </Text>
+              ),
+            },
+          ]}
+        />
       </Modal>
     </div>
   );

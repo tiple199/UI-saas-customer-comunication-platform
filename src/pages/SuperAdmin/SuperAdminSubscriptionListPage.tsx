@@ -27,6 +27,7 @@ import {
   CheckCircleOutlined,
   WarningOutlined,
   RollbackOutlined,
+  ThunderboltOutlined,
 } from '@ant-design/icons';
 import { superAdminApi } from '../../api/superAdmin';
 import { planApi } from '../../api/plan';
@@ -61,6 +62,12 @@ export const SuperAdminSubscriptionListPage: React.FC = () => {
   const [selectedSub, setSelectedSub] = useState<SuperAdminSubscriptionItemDto | null>(null);
   const [extending, setExtending] = useState<boolean>(false);
   const [extendForm] = Form.useForm();
+
+  // Activate / Upgrade Subscription Modal state
+  const [isUpgradeModalOpen, setIsUpgradeModalOpen] = useState<boolean>(false);
+  const [upgrading, setUpgrading] = useState<boolean>(false);
+  const [upgradeForm] = Form.useForm();
+  const watchedUpgradePlanId = Form.useWatch('planId', upgradeForm);
 
   // Load danh sách Plan mẫu để hiển thị bộ lọc
   useEffect(() => {
@@ -162,6 +169,44 @@ export const SuperAdminSubscriptionListPage: React.FC = () => {
       message.error(err.response?.data?.message || 'Lỗi khi gia hạn thuê bao');
     } finally {
       setExtending(false);
+    }
+  };
+
+  // Mở modal Kích hoạt / Nâng cấp gói
+  const handleOpenUpgrade = (record: SuperAdminSubscriptionItemDto) => {
+    setSelectedSub(record);
+    upgradeForm.setFieldsValue({
+      planId: record.planId,
+      durationMonths: 1,
+      note: 'Super Admin kích hoạt / nâng cấp gói dịch vụ',
+    });
+    setIsUpgradeModalOpen(true);
+  };
+
+  const handleConfirmUpgrade = async () => {
+    if (!selectedSub) return;
+    try {
+      const values = await upgradeForm.validateFields();
+      setUpgrading(true);
+      const res = await superAdminApi.activateOrUpgradeSubscription(selectedSub.id, {
+        planId: values.planId,
+        durationMonths: values.durationMonths,
+        note: values.note,
+      });
+
+      if (isSuccess(res)) {
+        const chosenPlan = plans.find((p) => p.id === values.planId);
+        message.success(
+          `Đã kích hoạt/nâng cấp công ty ${selectedSub.companyName} sang gói ${chosenPlan?.name || 'mới'}!`
+        );
+        setIsUpgradeModalOpen(false);
+        fetchSubscriptions();
+        fetchStats();
+      }
+    } catch (err: any) {
+      message.error(err.response?.data?.message || 'Lỗi khi kích hoạt / nâng cấp thuê bao');
+    } finally {
+      setUpgrading(false);
     }
   };
 
@@ -327,6 +372,14 @@ export const SuperAdminSubscriptionListPage: React.FC = () => {
       align: 'right' as const,
       render: (_: any, record: SuperAdminSubscriptionItemDto) => (
         <Space size={8}>
+          <Tooltip title="Kích hoạt / Nâng cấp gói">
+            <Button
+              type="text"
+              icon={<ThunderboltOutlined style={{ color: '#7c3aed' }} />}
+              onClick={() => handleOpenUpgrade(record)}
+            />
+          </Tooltip>
+
           <Tooltip title="Gia hạn thêm thời hạn">
             <Button
               type="text"
@@ -636,6 +689,85 @@ export const SuperAdminSubscriptionListPage: React.FC = () => {
             <Input.TextArea
               rows={3}
               placeholder="VD: Hỗ trợ khách hàng thanh toán chuyển khoản ngoại tuyến, Đền bù sự cố..."
+            />
+          </Form.Item>
+        </Form>
+      </Modal>
+
+      {/* Modal Kích Hoạt / Nâng Cấp Thuê Bao */}
+      <Modal
+        title={
+          <Space>
+            <ThunderboltOutlined style={{ color: '#7c3aed', fontSize: 20 }} />
+            <span style={{ fontWeight: 700, fontSize: 16 }}>
+              Kích Hoạt / Nâng Cấp Thuê Bao: {selectedSub?.companyName}
+            </span>
+          </Space>
+        }
+        open={isUpgradeModalOpen}
+        onCancel={() => setIsUpgradeModalOpen(false)}
+        onOk={handleConfirmUpgrade}
+        confirmLoading={upgrading}
+        okText="Xác Nhận Kích Hoạt / Nâng Cấp"
+        cancelText="Hủy"
+        centered
+        destroyOnClose
+      >
+        <div style={{ marginBottom: 14, background: '#f8fafc', padding: '10px 14px', borderRadius: 8 }}>
+          <div style={{ fontSize: 13, marginBottom: 4 }}>
+            Gói hiện tại: <strong>{selectedSub?.planName}</strong> ({selectedSub?.status})
+          </div>
+          <div style={{ fontSize: 12, color: '#64748b' }}>
+            Thao tác này sẽ chuyển ngay trạng thái thuê bao sang <strong>ACTIVE</strong> với gói dịch vụ được chọn.
+          </div>
+        </div>
+
+        <Form form={upgradeForm} layout="vertical">
+          <Form.Item
+            name="planId"
+            label="Chọn gói dịch vụ áp dụng"
+            rules={[{ required: true, message: 'Vui lòng chọn gói dịch vụ' }]}
+          >
+            <Select size="large" placeholder="Chọn gói dịch vụ">
+              {plans.map((p) => (
+                <Option key={p.id} value={p.id}>
+                  {p.name} — {Number(p.price) === 0 ? 'Miễn phí' : `${formatCurrency(Number(p.price))}/tháng`}
+                </Option>
+              ))}
+            </Select>
+          </Form.Item>
+
+          {(() => {
+            const selectedPlanObj = plans.find((p) => p.id === watchedUpgradePlanId);
+            const isFreePlan = selectedPlanObj && Number(selectedPlanObj.price) === 0;
+            if (isFreePlan) {
+              return (
+                <div style={{ marginBottom: 14, fontSize: 12, color: '#16a34a' }}>
+                  Gói miễn phí sẽ được kích hoạt với thời hạn <strong>Vĩnh viễn</strong>.
+                </div>
+              );
+            }
+            return (
+              <Form.Item
+                name="durationMonths"
+                label="Thời hạn kích hoạt (tính từ hôm nay)"
+                rules={[{ required: true, message: 'Vui lòng chọn thời hạn' }]}
+              >
+                <Select size="large">
+                  <Option value={1}>1 Tháng</Option>
+                  <Option value={3}>3 Tháng</Option>
+                  <Option value={6}>6 Tháng</Option>
+                  <Option value={12}>1 Năm (12 Tháng)</Option>
+                  <Option value={24}>2 Năm (24 Tháng)</Option>
+                </Select>
+              </Form.Item>
+            );
+          })()}
+
+          <Form.Item name="note" label="Ghi chú lý do kích hoạt / nâng cấp">
+            <Input.TextArea
+              rows={2}
+              placeholder="VD: Kích hoạt gói Enterprise theo hợp đồng B2B, hỗ trợ chuyển khoản trực tiếp..."
             />
           </Form.Item>
         </Form>

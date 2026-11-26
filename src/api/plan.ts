@@ -118,17 +118,6 @@ export const planApi = {
     return response.data;
   },
 
-  cancelPendingDowngrade: async (
-    companyId?: number
-  ): Promise<ApiResponse<import('../types/api').CompanySubscription>> => {
-    const response = await apiClient.delete<
-      ApiResponse<import('../types/api').CompanySubscription>
-    >('/api/v1/plans/downgrade/cancel', {
-      params: companyId ? { companyId } : {},
-    });
-    return response.data;
-  },
-
   renewSubscription: async (
     payload: import('../types/api').RenewSubscriptionRequest,
     companyId?: number

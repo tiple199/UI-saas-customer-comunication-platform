@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   Card,
   Table,
@@ -17,6 +18,7 @@ import {
   Tabs,
   Switch,
   Tooltip,
+  Progress,
 } from 'antd';
 import {
   TeamOutlined,
@@ -28,17 +30,21 @@ import {
   MailOutlined,
   LockOutlined,
   UserSwitchOutlined,
+  CrownOutlined,
 } from '@ant-design/icons';
 import { companyApi } from '../../../api/company';
+import { planApi } from '../../../api/plan';
 import { isSuccess } from '../../../types/api';
-import type { CompanyMember, CreateMemberAccountRequest } from '../../../types/api';
+import type { CompanyMember, CompanySubscription, CreateMemberAccountRequest } from '../../../types/api';
 import { useAuth } from '../../../context/AuthContext';
 
 const { Text } = Typography;
 
 export const MemberList: React.FC = () => {
+  const navigate = useNavigate();
   const { user, currentCompany } = useAuth();
   const [members, setMembers] = useState<CompanyMember[]>([]);
+  const [subscription, setSubscription] = useState<CompanySubscription | null>(null);
   const [loading, setLoading] = useState(false);
 
   // Modal thêm thành viên
@@ -55,9 +61,15 @@ export const MemberList: React.FC = () => {
     if (!currentCompany) return;
     try {
       setLoading(true);
-      const res = await companyApi.getCompanyMembers(currentCompany.id);
-      if (isSuccess(res) && res.data) {
-        setMembers(res.data);
+      const [membersRes, subRes] = await Promise.all([
+        companyApi.getCompanyMembers(currentCompany.id),
+        planApi.getCompanyCurrentSubscription(currentCompany.id).catch(() => null),
+      ]);
+      if (isSuccess(membersRes) && membersRes.data) {
+        setMembers(membersRes.data);
+      }
+      if (subRes && isSuccess(subRes) && subRes.data) {
+        setSubscription(subRes.data);
       }
     } catch (err: any) {
       message.error(err.response?.data?.message || 'Không thể tải danh sách thành viên');
@@ -71,6 +83,7 @@ export const MemberList: React.FC = () => {
       fetchMembers();
     } else {
       setMembers([]);
+      setSubscription(null);
     }
   }, [currentCompany?.id]);
 
@@ -128,6 +141,11 @@ export const MemberList: React.FC = () => {
         setMembers((prev) =>
           prev.map((m) => (m.userId === record.userId ? { ...m, status: newStatus } : m))
         );
+        planApi.getCompanyCurrentSubscription(currentCompany.id)
+          .then((subRes) => {
+            if (isSuccess(subRes) && subRes.data) setSubscription(subRes.data);
+          })
+          .catch(() => {});
       } else {
         message.error(res.message || 'Không thể cập nhật trạng thái');
       }
@@ -268,6 +286,14 @@ export const MemberList: React.FC = () => {
     );
   }
 
+  const activeMemberCount =
+    subscription?.usage?.activeUsers ?? members.filter((m) => m.status === 'ACTIVE').length;
+  const maxUsers = subscription?.usage?.maxUsers ?? subscription?.plan?.maxUser ?? null;
+  const isLimitReached = maxUsers !== null && maxUsers > 0 && activeMemberCount >= maxUsers;
+  const currentPlanName = subscription?.plan?.name || 'Hiện tại';
+  const usagePercent =
+    maxUsers && maxUsers > 0 ? Math.min(100, Math.round((activeMemberCount / maxUsers) * 100)) : 0;
+
   return (
     <Card
       title={
@@ -275,6 +301,11 @@ export const MemberList: React.FC = () => {
           <TeamOutlined style={{ color: '#1677ff' }} />
           <span>Danh sách Thành Viên Công Ty</span>
           <Tag color="geekblue">{currentCompany.name}</Tag>
+          {maxUsers !== null && (
+            <Tag color={isLimitReached ? 'red' : 'blue'} style={{ fontWeight: 600 }}>
+              {activeMemberCount} / {maxUsers} thành viên hoạt động
+            </Tag>
+          )}
         </Space>
       }
       extra={
@@ -282,21 +313,83 @@ export const MemberList: React.FC = () => {
           <Button icon={<ReloadOutlined />} onClick={fetchMembers} loading={loading}>
             Làm mới
           </Button>
-          <Button
-            type="primary"
-            icon={<UserAddOutlined />}
-            onClick={() => {
-              inviteForm.resetFields();
-              createForm.resetFields();
-              setIsAddModalOpen(true);
-            }}
+          <Tooltip
+            title={
+              isLimitReached
+                ? `Công ty đã đạt giới hạn tối đa ${maxUsers} thành viên của gói ${currentPlanName}. Vui lòng nâng cấp gói để thêm.`
+                : ''
+            }
           >
-            Thêm thành viên
-          </Button>
+            <Button
+              type="primary"
+              icon={<UserAddOutlined />}
+              disabled={isLimitReached}
+              onClick={() => {
+                inviteForm.resetFields();
+                createForm.resetFields();
+                setIsAddModalOpen(true);
+              }}
+            >
+              Thêm thành viên
+            </Button>
+          </Tooltip>
         </Space>
       }
       style={{ borderRadius: 12, boxShadow: '0 2px 8px rgba(0,0,0,0.05)' }}
     >
+      {maxUsers !== null && (
+        <div style={{ marginBottom: 16 }}>
+          {isLimitReached ? (
+            <Alert
+              type="warning"
+              showIcon
+              message={
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                  <span>
+                    Công ty đã đạt giới hạn tối đa <strong>{activeMemberCount}/{maxUsers}</strong> thành viên hoạt động của gói{' '}
+                    <strong>{currentPlanName}</strong>. Vui lòng tạm ngưng nhân sự không sử dụng hoặc nâng cấp gói để thêm thành viên mới.
+                  </span>
+                  <Button
+                    type="primary"
+                    size="small"
+                    icon={<CrownOutlined />}
+                    onClick={() => navigate('/admin/plans')}
+                  >
+                    Nâng cấp gói
+                  </Button>
+                </div>
+              }
+            />
+          ) : (
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 16,
+                padding: '8px 14px',
+                background: '#f8fafc',
+                border: '1px solid #e2e8f0',
+                borderRadius: 8,
+              }}
+            >
+              <Text style={{ fontSize: 13, color: '#475569', whiteSpace: 'nowrap' }}>
+                Hạn mức nhân sự gói <strong>{currentPlanName}</strong>:{' '}
+                <strong style={{ color: '#1677ff' }}>{activeMemberCount}</strong> / {maxUsers} thành viên đang hoạt động
+              </Text>
+              <div style={{ width: 220 }}>
+                <Progress
+                  percent={usagePercent}
+                  size="small"
+                  showInfo={false}
+                  strokeColor={usagePercent >= 80 ? '#faad14' : '#1677ff'}
+                />
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
       <Table
         dataSource={members}
         columns={columns}

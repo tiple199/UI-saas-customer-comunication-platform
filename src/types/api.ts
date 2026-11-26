@@ -415,6 +415,7 @@ export interface CompanySubscription {
   startAt?: string | null;
   endAt?: string | null;
   pendingPlanId?: number | null;
+  pendingDurationMonths?: number | null;
   pendingPlan?: Plan | null;
   usage?: UsageStats | null;
 }
@@ -490,7 +491,7 @@ export interface RenewSubscriptionResponse {
 }
 
 export interface CreatePaymentOrderRequest {
-  orderType: 'UPGRADE' | 'RENEW';
+  orderType: 'UPGRADE' | 'RENEW' | 'DOWNGRADE';
   targetPlanId?: number;
   durationMonths?: number;
   paymentProvider?: string;
