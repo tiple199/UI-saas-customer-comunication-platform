@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   Table,
   Button,
@@ -38,8 +39,10 @@ import {
   SendOutlined,
   HistoryOutlined,
   MessageOutlined,
+  BookOutlined,
 } from '@ant-design/icons';
 import { channelApi } from '../../api/channel';
+import { knowledgeBaseApi } from '../../api/knowledgeBase';
 import { widgetApi } from '../../api/widget';
 import { stompWsClient } from '../../api/wsClient';
 import { isSuccess } from '../../types/api';
@@ -58,8 +61,10 @@ import { useAuth } from '../../context/AuthContext';
 const { Text, Paragraph } = Typography;
 
 export const ChannelList: React.FC = () => {
+  const navigate = useNavigate();
   const { currentCompany } = useAuth();
   const [channels, setChannels] = useState<Channel[]>([]);
+  const [kbCount, setKbCount] = useState<number | null>(null);
   const [loading, setLoading] = useState(false);
 
   // State phân trang Server-side (/api/v1/channels/paged)
@@ -111,10 +116,16 @@ export const ChannelList: React.FC = () => {
     }
     try {
       setLoading(true);
-      const res = await channelApi.getChannelsPaged(targetPage - 1, targetSize, currentCompany.id);
+      const [res, kbRes] = await Promise.all([
+        channelApi.getChannelsPaged(targetPage - 1, targetSize, currentCompany.id),
+        knowledgeBaseApi.getKnowledgeBases(currentCompany.id).catch(() => null),
+      ]);
       if (isSuccess(res) && res.data) {
         setChannels(res.data.items || []);
         setTotalElements(res.data.totalElements || 0);
+      }
+      if (kbRes && isSuccess(kbRes) && Array.isArray(kbRes.data)) {
+        setKbCount(kbRes.data.length);
       }
     } catch (err: any) {
       const errMsg = err.response?.data?.message || 'Không thể tải danh sách kênh kết nối';
@@ -466,15 +477,27 @@ export const ChannelList: React.FC = () => {
         </Space>
       ),
       key: 'aiEnabled',
-      render: (_: any, record: Channel) => (
-        <Switch
-          checked={!!record.aiEnabled}
-          loading={togglingAiId === record.id}
-          onChange={(checked) => handleToggleAi(record, checked)}
-          checkedChildren="Bật"
-          unCheckedChildren="Tắt"
-        />
-      ),
+      render: (_: any, record: Channel) => {
+        const disabledByNoKb = !record.aiEnabled && kbCount === 0;
+        return (
+          <Tooltip
+            title={
+              disabledByNoKb
+                ? 'Cần tạo ít nhất 1 Cơ sở tri thức (Knowledge Base) trước khi bật Trợ lý AI'
+                : ''
+            }
+          >
+            <Switch
+              checked={!!record.aiEnabled}
+              disabled={disabledByNoKb}
+              loading={togglingAiId === record.id}
+              onChange={(checked) => handleToggleAi(record, checked)}
+              checkedChildren="Bật"
+              unCheckedChildren="Tắt"
+            />
+          </Tooltip>
+        );
+      },
     },
     {
       title: 'Trạng thái',
@@ -629,6 +652,30 @@ export const ChannelList: React.FC = () => {
       }
       style={{ borderRadius: 12, boxShadow: '0 2px 8px rgba(0,0,0,0.05)' }}
     >
+      {kbCount === 0 && (
+        <Alert
+          type="info"
+          showIcon
+          icon={<BookOutlined />}
+          style={{ marginBottom: 16, borderRadius: 10 }}
+          message={
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+              <span>
+                Công ty chưa có <strong>Cơ sở tri thức (Knowledge Base)</strong> nào. Vui lòng tạo ít nhất 1 Cơ sở tri thức để có thể bật <strong>Trợ lý AI</strong> cho các kênh.
+              </span>
+              <Button
+                type="primary"
+                size="small"
+                icon={<BookOutlined />}
+                onClick={() => navigate('/admin/knowledge-bases')}
+              >
+                Tạo Cơ sở tri thức
+              </Button>
+            </div>
+          }
+        />
+      )}
+
       <Table
         dataSource={channels}
         columns={columns}
@@ -748,8 +795,19 @@ export const ChannelList: React.FC = () => {
             name="aiEnabled"
             label="Tự động kích hoạt AI Bot trả lời"
             valuePropName="checked"
+            extra={
+              kbCount === 0 ? (
+                <Text type="warning" style={{ fontSize: 12 }}>
+                  Cần tạo ít nhất 1 Cơ sở tri thức trước khi bật Trợ lý AI.
+                </Text>
+              ) : undefined
+            }
           >
-            <Switch checkedChildren="Bật" unCheckedChildren="Tắt" />
+            <Switch
+              disabled={kbCount === 0}
+              checkedChildren="Bật"
+              unCheckedChildren="Tắt"
+            />
           </Form.Item>
 
           <Form.Item style={{ marginBottom: 0, textAlign: 'right' }}>
