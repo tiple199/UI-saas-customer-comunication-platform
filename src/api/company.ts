@@ -85,4 +85,22 @@ export const companyApi = {
     );
     return response.data;
   },
+
+  acceptInvitationByToken: async (token: string): Promise<ApiResponse<Company>> => {
+    const response = await apiClient.post<ApiResponse<Company>>(
+      '/api/v1/companies/invitations/accept-by-token',
+      null,
+      { params: { token } }
+    );
+    return response.data;
+  },
+
+  rejectInvitationByToken: async (token: string): Promise<ApiResponse<void>> => {
+    const response = await apiClient.post<ApiResponse<void>>(
+      '/api/v1/companies/invitations/reject-by-token',
+      null,
+      { params: { token } }
+    );
+    return response.data;
+  },
 };

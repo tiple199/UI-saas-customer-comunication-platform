@@ -94,7 +94,11 @@ export const MemberList: React.FC = () => {
       setSubmitting(true);
       const res = await companyApi.addMember(currentCompany.id, values);
       if (isSuccess(res)) {
-        message.success('Thêm thành viên vào công ty thành công!');
+        if (res.data?.status === 'PENDING') {
+          message.success('Đã gửi email lời mời tham gia công ty! Đang chờ người dùng xác nhận qua email.');
+        } else {
+          message.success('Thêm thành viên vào công ty thành công!');
+        }
         setIsAddModalOpen(false);
         inviteForm.resetFields();
         fetchMembers();
@@ -115,7 +119,11 @@ export const MemberList: React.FC = () => {
       setSubmitting(true);
       const res = await companyApi.createMemberAccount(currentCompany.id, values);
       if (isSuccess(res)) {
-        message.success(`Đã tạo tài khoản cho "${values.fullName}" và thêm vào công ty!`);
+        if (res.data?.status === 'PENDING') {
+          message.success(`Email "${values.email}" đã tồn tại — đã gửi email lời mời và đang chờ xác nhận!`);
+        } else {
+          message.success(`Đã tạo tài khoản cho "${values.fullName}" và kích hoạt thành công!`);
+        }
         setIsAddModalOpen(false);
         createForm.resetFields();
         fetchMembers();
@@ -215,7 +223,18 @@ export const MemberList: React.FC = () => {
       render: (_: any, record: CompanyMember) => {
         const isOwner = record.role === 'OWNER';
         const isMe = record.userId === user?.id;
+        const isPending = record.status === 'PENDING';
         const isActive = record.status === 'ACTIVE';
+
+        if (isPending) {
+          return (
+            <Tooltip title="Đang chờ người dùng tự chấp nhận lời mời tham gia công ty">
+              <Tag color="gold" style={{ fontWeight: 600 }}>
+                Chờ xác nhận (PENDING)
+              </Tag>
+            </Tooltip>
+          );
+        }
 
         // Không cho phép tự khóa chính mình hoặc khóa OWNER
         if (isOwner || isMe) {

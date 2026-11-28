@@ -1,7 +1,8 @@
 import React from 'react';
-import { Routes, Route, Navigate } from 'react-router-dom';
+import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { AuthPage } from '../pages/Auth/AuthPage';
+import { AcceptInvitationPage } from '../pages/Auth/AcceptInvitationPage';
 import { AdminLayout } from '../layouts/AdminLayout';
 import { SuperAdminLayout } from '../layouts/SuperAdminLayout';
 import { ChannelList } from '../pages/Channels/ChannelList';
@@ -21,6 +22,7 @@ import { Spin, Result, Button, Card, Space, Select } from 'antd';
 
 export const AppRoutes: React.FC = () => {
   const { isAuthenticated, isLoading, currentCompany, companies, switchCompany, user, logout } = useAuth();
+  const location = useLocation();
 
   if (isLoading) {
     return (
@@ -36,6 +38,11 @@ export const AppRoutes: React.FC = () => {
         <Spin size="large" tip="Đang tải dữ liệu..." />
       </div>
     );
+  }
+
+  // Trang xác nhận lời mời qua email (mở được cả khi chưa đăng nhập hoặc đã đăng nhập)
+  if (location.pathname === '/invitations/accept') {
+    return <AcceptInvitationPage />;
   }
 
   // Chưa đăng nhập -> Chỉ cho phép vào /login
